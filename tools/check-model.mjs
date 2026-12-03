@@ -562,5 +562,37 @@ console.log('\nDerived tax rate');
     `IE ${Math.round(ie.p.tgt)} > DE ${Math.round(de.p.tgt)}`) && ok;
 }
 
+// The derived rate is a starting point, not a verdict: a user who knows their
+// own situation must be able to type over it. The override lives in a hidden
+// input rather than a module variable, matching how mode/savingsMode/country
+// already work — DOM state is what the model reads and what a test can drive.
+console.log('\nTax override');
+{
+  const base = scenario({ ...DEFAULTS, country: 'DE' });
+  ok = report('unoverridden rate equals the derived rate',
+    Math.abs(base.p.wtax - base.p.derivedTax) < 1e-12, `${base.p.wtax.toFixed(2)}%`) && ok;
+  const ignored = scenario({ ...DEFAULTS, country: 'DE', taxOverride: '0', wtax: '20' });
+  ok = report('a typed box is ignored while not overridden',
+    Math.abs(ignored.p.wtax - ignored.p.derivedTax) < 1e-12, `${ignored.p.wtax.toFixed(2)}%`) && ok;
+
+  // Review Focus 3: a typed rate survives edits to the rest of the plan
+  const over = scenario({ ...DEFAULTS, country: 'DE', taxOverride: '1', wtax: '20' });
+  ok = report('typed rate stands while overridden', over.p.wtax === 20, `${over.p.wtax}%`) && ok;
+  const moved = scenario({ ...DEFAULTS, country: 'DE', taxOverride: '1', wtax: '20', mon: 2000 });
+  ok = report('...and survives a change to monthly savings', moved.p.wtax === 20) && ok;
+  ok = report('...while the derived rate underneath it does move',
+    Math.abs(moved.p.derivedTax - over.p.derivedTax) > 0.01,
+    `${over.p.derivedTax.toFixed(2)}% -> ${moved.p.derivedTax.toFixed(2)}%`) && ok;
+
+  // Review Focus 4: min/max on a number box are hints, so read() must clamp
+  ok = report('negative typed rate clamps to 0',
+    scenario({ ...DEFAULTS, taxOverride: '1', wtax: '-5' }).p.wtax === 0) && ok;
+  ok = report('absurd typed rate clamps to 60',
+    scenario({ ...DEFAULTS, taxOverride: '1', wtax: '80' }).p.wtax === 60) && ok;
+  ok = report('an overridden rate still feeds the target',
+    scenario({ ...DEFAULTS, taxOverride: '1', wtax: '30' }).p.tgt >
+    scenario({ ...DEFAULTS, taxOverride: '1', wtax: '10' }).p.tgt) && ok;
+}
+
 console.log(ok ? '\nAll model checks passed.\n' : '\nMODEL CHECKS FAILED.\n');
 process.exit(ok ? 0 : 1);
