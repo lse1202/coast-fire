@@ -602,6 +602,48 @@ const inputs = {cur:$('cur'), ret:$('ret'), inv:$('inv'), mon:$('mon'), rate:$('
 // "25.5", "-500" and "500". So each is sanitized here, at the one place the
 // model reads from, rather than anywhere downstream.
 const MAX_AGE = 120;                                  // matches max= on the age boxes
+
+// ---- Euro-area withdrawal-tax presets --------------------------------------
+// `headline` is the top marginal rate an individual pays on gains from
+// long-held listed shares; `equityExemption` is any partial exemption granted
+// on equity funds on top of that. Neither is the rate the model uses — read()
+// multiplies them by the gain share of the user's own plan, since only the
+// gain portion of a withdrawal is taxable. See the tax tooltip.
+//
+// Rates are a planning starting point, not tax advice, and every one stays
+// editable. Tax law changes and this file cannot update itself, which is why
+// the date travels with the table and is shown in the UI.
+const CHECKED_AS_OF = '2026-03-09';
+const TAX_SRC = 'Tax Foundation, Capital Gains Tax Rates in Europe 2026 (sources: Bloomberg Tax, PwC)';
+const COUNTRIES = [
+  {code:'AT', name:'Austria',     headline:0.275,   equityExemption:0,    source:TAX_SRC},
+  {code:'BE', name:'Belgium',     headline:0.10,    equityExemption:0,    source:TAX_SRC, caveat:'Belgium began taxing gains on financial assets at 10% in 2026, above a €10,000 annual exemption. Below that allowance the effective rate is lower than shown.'},
+  {code:'BG', name:'Bulgaria',    headline:0.10,    equityExemption:0,    source:TAX_SRC},
+  {code:'CY', name:'Cyprus',      headline:0,       equityExemption:0,    source:TAX_SRC, caveat:'Shares listed on a recognised exchange are outside capital gains tax, so the preset is 0%. Unlisted holdings are treated differently.'},
+  {code:'DE', name:'Germany',     headline:0.26375, equityExemption:0.30, source:TAX_SRC + '; 30% Teilfreistellung per Investmentsteuergesetz §20'},
+  {code:'EE', name:'Estonia',     headline:0.22,    equityExemption:0,    source:TAX_SRC},
+  {code:'ES', name:'Spain',       headline:0.30,    equityExemption:0,    source:TAX_SRC, caveat:'Spain taxes savings income progressively; 30% is the top band. A smaller annual gain is taxed at less, so this preset is the cautious end.'},
+  {code:'FI', name:'Finland',     headline:0.34,    equityExemption:0,    source:TAX_SRC, caveat:'Finland taxes capital income at 30% up to €30,000 and 34% above it. The preset uses the higher band.'},
+  {code:'FR', name:'France',      headline:0.34,    equityExemption:0,    source:TAX_SRC, caveat:'The flat prélèvement forfaitaire unique is 30%; the extra 4% applies only to high incomes. The preset uses the higher figure.'},
+  {code:'GR', name:'Greece',      headline:0,       equityExemption:0,    source:TAX_SRC, caveat:'Greece charges 15% only on holdings of at least 0.5% of a listed company, so an ordinary retail investor pays nothing. The preset reflects the retail case.'},
+  {code:'HR', name:'Croatia',     headline:0.12,    equityExemption:0,    source:TAX_SRC},
+  {code:'IE', name:'Ireland',     headline:0.33,    equityExemption:0,    source:TAX_SRC, caveat:'The first €1,270 of gains each year is exempt, which this preset ignores. Irish funds are also subject to separate deemed-disposal rules not modelled here.'},
+  {code:'IT', name:'Italy',       headline:0.26,    equityExemption:0,    source:TAX_SRC},
+  {code:'LT', name:'Lithuania',   headline:0.20,    equityExemption:0,    source:TAX_SRC},
+  {code:'LU', name:'Luxembourg',  headline:0,       equityExemption:0,    source:TAX_SRC, caveat:'Gains are exempt once shares have been held six months by a non-large shareholder, which is the normal case for long-term investing. Shorter holdings are taxed at progressive rates.'},
+  {code:'LV', name:'Latvia',      headline:0.285,   equityExemption:0,    source:TAX_SRC},
+  {code:'MT', name:'Malta',       headline:0,       equityExemption:0,    source:TAX_SRC, caveat:'Transfers of shares listed on a recognised exchange are normally exempt from personal income tax, so the preset is 0%.'},
+  {code:'NL', name:'Netherlands', headline:0.36,    equityExemption:0,    source:TAX_SRC, caveat:'This one does not really fit. Box 3 taxes a deemed return on the value of your assets every year, not the gain on a withdrawal, so there is no withdrawal rate to quote. The 36% shown is the Box 3 rate used as a rough stand-in, and the reform moving the Netherlands toward taxing real gains is still in progress. Treat the result as indicative and set your own figure.'},
+  {code:'PT', name:'Portugal',    headline:0.28,    equityExemption:0,    source:TAX_SRC, caveat:'Sources disagree: the comparative table shows 19.6% while the underlying rule is a flat 28%, reduced by 10–30% for holdings over two years. The cautious 28% is stored.'},
+  {code:'SI', name:'Slovenia',    headline:0,       equityExemption:0,    source:TAX_SRC, caveat:'The rate falls with the holding period and reaches 0% after 15 years; shorter holdings are taxed up to 25%. The preset assumes the long hold this tool is about.'},
+  {code:'SK', name:'Slovakia',    headline:0,       equityExemption:0,    source:TAX_SRC, caveat:'Listed shares held more than a year outside business assets are exempt, which is the case this tool models. Shorter holdings are taxed.'},
+];
+// Germany is the fallback: it is the default selection, and a code that is not
+// in the table means the markup and this list have drifted apart.
+function countryByCode(code){
+  return COUNTRIES.find(c => c.code === code) || COUNTRIES.find(c => c.code === 'DE');
+}
+
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 
 // Ages are whole years: a fractional age ends the yearly series half a year

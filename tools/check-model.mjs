@@ -2,7 +2,7 @@
 // Re-derives the regression anchors in CLAUDE.md and sweeps the slider extremes
 // for non-finite output. Exits non-zero on any failure.
 
-import { scenario, fmt, report, HTML } from './harness.mjs';
+import { scenario, fmt, report, HTML, session } from './harness.mjs';
 
 let ok = true;
 
@@ -464,6 +464,49 @@ console.log('\nMonthly timing is exact, not approximated');
     `drawFactor ${swr.p.drawFactor.toFixed(6)}`) && ok;
   ok = report('contributed line is principal only, never scaled',
     Math.abs(swr.c.series.at(-1).contributed - (swr.p.inv + swr.p.mon*12*swr.c.years)) < 1e-9) && ok;
+}
+
+// Country tax presets. These are data, not behaviour, so the checks are about
+// shape and completeness: a missing member state, or a country whose regime
+// does not fit the model and says nothing about it, is a quiet wrong answer
+// for whoever lives there.
+//
+// Everything goes through countryByCode(), the accessor render() uses. The
+// table itself is a `const`, which in a vm context is a lexical binding and
+// never a property of the context object — exposing it just for the test
+// would mean putting `var` into a file that uses `const` throughout.
+const EURO_AREA = ['AT','BE','BG','CY','DE','EE','ES','FI','FR','GR','HR','IE',
+                   'IT','LT','LU','LV','MT','NL','PT','SI','SK'];
+console.log('\nCountry table');
+{
+  const { ctx } = session();
+  const by = ctx.countryByCode || (() => undefined);
+  const entries = EURO_AREA.map(code => by(code)).filter(Boolean);
+
+  const missing = EURO_AREA.filter(code => { const c = by(code); return !c || c.code !== code; });
+  ok = report('every euro-area member resolves to its own entry', missing.length === 0,
+    missing.length ? `missing: ${missing.join(', ')}` : '21/21') && ok;
+  ok = report('every rate is a plausible fraction',
+    entries.length === 21 && entries.every(c => c.headline >= 0 && c.headline <= 0.6 &&
+      c.equityExemption >= 0 && c.equityExemption < 1)) && ok;
+  ok = report('every entry has a name and names its source',
+    entries.length === 21 && entries.every(c =>
+      typeof c.name === 'string' && c.name.length > 2 &&
+      typeof c.source === 'string' && c.source.length > 2)) && ok;
+  ok = report('Germany carries the Teilfreistellung',
+    (c => !!c && Math.abs(c.headline - 0.26375) < 1e-9 && Math.abs(c.equityExemption - 0.30) < 1e-9)(by('DE'))) && ok;
+
+  // Countries whose regime does not fit a single withdrawal rate must say so.
+  const needCaveat = ['NL','ES','FI','SI','SK','GR','BE','PT','LU','CY','MT','IE'];
+  const silent = needCaveat.filter(code => { const c = by(code); return !c || typeof c.caveat !== 'string' || c.caveat.length < 20; });
+  ok = report('every country whose regime does not fit carries a caveat', silent.length === 0,
+    silent.length ? `silent: ${silent.join(', ')}` : `${needCaveat.length} caveats`) && ok;
+  ok = report('NL caveat names the deemed-return problem',
+    (c => !!c && /deemed/i.test(c.caveat || ''))(by('NL'))) && ok;
+
+  ok = report('unknown code falls back to Germany', (by('ZZ') || {}).code === 'DE') && ok;
+  const asOf = /const CHECKED_AS_OF = '(\d{4}-\d{2}-\d{2})'/.exec(HTML);
+  ok = report('the table carries an ISO as-of date', !!asOf, asOf ? asOf[1] : 'absent') && ok;
 }
 
 console.log(ok ? '\nAll model checks passed.\n' : '\nMODEL CHECKS FAILED.\n');
