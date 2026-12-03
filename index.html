@@ -362,8 +362,11 @@ svg text{font-family:'Inter',sans-serif}
       </div>
 
       <div class="ctrl">
-        <div class="ctrl-head"><span class="lbl"><label for="wtax">Tax on withdrawals (DE)</label><span class="info" tabindex="0" role="button" aria-label="What is the withdrawal tax?">i<span class="tip">Germany's <b>Abgeltungssteuer</b> levies ~26.4% (incl. Solidaritätszuschlag, plus church tax where applicable) on <i>realized</i> investment gains. Because only the capital-gain component of each withdrawal is taxable — not the returned principal — the effective average rate is lower, making ~12–15% a reasonable blended planning estimate.</span></span></span><span class="ctrl-val" id="v_wtax">14%</span></div>
-        <input type="range" id="wtax" min="0" max="20" step="1" value="14">
+        <div class="ctrl-head"><span class="lbl"><label for="wtaxRange">Tax on withdrawals (DE)</label><span class="info" tabindex="0" role="button" aria-label="What is the withdrawal tax?">i<span class="tip">Germany's <b>Abgeltungssteuer</b> levies ~26.4% (incl. Solidaritätszuschlag, plus church tax where applicable) on <i>realized</i> investment gains. Because only the capital-gain component of each withdrawal is taxable — not the returned principal — the effective average rate is lower, making ~12–15% a reasonable blended planning estimate.</span></span></span><span class="ctrl-val" id="v_wtax">14%</span></div>
+        <input type="hidden" id="taxOverride" value="0">
+        <input type="range" id="wtaxRange" min="0" max="35" step="0.5" value="14">
+        <input type="number" id="wtax" class="ctrl-num" aria-label="Tax on withdrawals, exact value" min="0" max="60" step="0.5" value="14" placeholder="exact rate">
+        <div class="chips"><button class="chip hidden" id="taxReset" type="button">Use the estimate</button></div>
       </div>
     </div>
 
@@ -590,7 +593,7 @@ const pct = n => n.toFixed(2).replace(/0$/,'').replace(/\.$/,'');
 let lastChart = null;
 
 const inputs = {cur:$('cur'), ret:$('ret'), inv:$('inv'), mon:$('mon'), rate:$('rate'),
-                country:$('country'),
+                country:$('country'), taxOverride:$('taxOverride'),
                 net:$('net'), swr:$('swr'), wtax:$('wtax'),
                 mode:$('mode'), maintainDef:$('maintainDef'), planAge:$('planAge'),
                 savingsMode:$('savingsMode'), stageCount:$('stageCount'),
@@ -715,7 +718,14 @@ function read(){
   const gainShare = acc.finalBal > 0 ? 1 - acc.finalContributed/acc.finalBal : 0;
   const ctry = countryByCode(country);
   const derivedTax = ctry.headline * (1 - ctry.equityExemption) * gainShare * 100;
-  const wtax = derivedTax;
+
+  // The estimate is a starting point, not a verdict. Once the user types their
+  // own rate the typed value stands, including across later edits to the plan
+  // that move the estimate underneath it — a number someone entered is not
+  // silently replaced. Clamped here because min/max on a number box are
+  // validation hints only, exactly as for the age and money boxes.
+  const taxOverridden = inputs.taxOverride.value === '1';
+  const wtax = taxOverridden ? clamp(+inputs.wtax.value || 0, 0, 60) : derivedTax;
 
   const annualNet = net*12;
   const gross = annualNet/(1 - wtax/100);   // gross up for capital-gains tax
@@ -736,7 +746,7 @@ function read(){
     // the rate the slider names.
     tgt = gross/(swr/100);
   }
-  return { cur, ret, inv, mon, rate, net, swr, wtax, country, ctry, gainShare, derivedTax, annualNet, gross, grossEff, m, contribFactor, drawFactor, tgt, mode, maintainDef, planAge, savingsMode, stageCount, stages };
+  return { cur, ret, inv, mon, rate, net, swr, wtax, taxOverridden, country, ctry, gainShare, derivedTax, annualNet, gross, grossEff, m, contribFactor, drawFactor, tgt, mode, maintainDef, planAge, savingsMode, stageCount, stages };
 }
 
 // The accumulation path, extracted so read() can measure the gain share of a
@@ -1012,7 +1022,12 @@ function render(){
   $('v_ret2').textContent = pct(p.rate)+'%';
   $('v_net').textContent = euro(p.net);
   $('v_swr').textContent = p.swr.toFixed(2)+'%';
-  $('v_wtax').textContent = p.wtax+'%';
+  $('v_wtax').textContent = pct(p.wtax)+'%';
+  // While the estimate is in charge it owns both inputs; once overridden the
+  // user owns them and render() keeps its hands off, or it would overwrite
+  // what they typed on the very next keystroke elsewhere.
+  if(!p.taxOverridden){ $('wtax').value = pct(p.wtax); $('wtaxRange').value = p.wtax; }
+  $('taxReset').classList.toggle('hidden', !p.taxOverridden);
   $('v_planAge').textContent = p.planAge;
   $('derivedTgt').textContent = euroK(p.tgt);
 
@@ -1178,11 +1193,13 @@ function commit(){ normalize(); render(); }
 // boxes while they're being typed in, and reconcile themselves on `change`.
 // Everything else is a slider, chip or hidden field, where there is no
 // partial entry to protect, so it reconciles immediately.
-const TYPED = new Set(['cur','ret','inv','mon']);
+const TYPED = new Set(['cur','ret','inv','mon','wtax']);
 Object.entries(inputs).forEach(([k,el])=>{
   if(TYPED.has(k)){
-    el.addEventListener('input', ()=>{ normalize(k); render(); });
-    el.addEventListener('change', commit);
+    // Typing in the tax box is itself the act of overriding.
+    const claim = () => { if(k === 'wtax') inputs.taxOverride.value = '1'; };
+    el.addEventListener('input', ()=>{ claim(); normalize(k); render(); });
+    el.addEventListener('change', ()=>{ claim(); commit(); });
   } else {
     el.addEventListener('input', commit);
   }
@@ -1199,6 +1216,13 @@ Object.entries(inputs).forEach(([k,el])=>{
 ['cur','ret','inv','mon'].forEach(id=>{
   $(id+'Range').addEventListener('input', ()=>{ inputs[id].value = $(id+'Range').value; commit(); });
 });
+
+$('wtaxRange').addEventListener('input', ()=>{
+  inputs.taxOverride.value = '1';
+  inputs.wtax.value = $('wtaxRange').value;
+  commit();
+});
+$('taxReset').addEventListener('click', ()=>{ inputs.taxOverride.value = '0'; commit(); });
 
 // chips
 document.querySelectorAll('#retChips .chip').forEach(ch=>ch.addEventListener('click',()=>{inputs.ret.value=ch.dataset.t; commit();}));
