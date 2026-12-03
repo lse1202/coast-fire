@@ -16,9 +16,62 @@ All figures are in **real (today's euro) terms**. There is no separate
 inflation adjustment anywhere — that is the point of working in real terms.
 
 ```
-gross       = annualNet / (1 − taxRate)      # gross up for German withdrawal tax
+gross       = annualNet / (1 − taxRate)      # gross up for withdrawal tax
 coastNumber = target / (1 + r)^years         # target discounted to today
 ```
+
+### Country tax presets
+
+`taxRate` is no longer typed blind. The user picks one of the 21 euro-area EU
+members and the rate is derived from that country and from their own plan:
+
+```
+gainShare  = 1 − contributed / balance       # both at retirement
+taxRate    = headline × (1 − equityExemption) × gainShare
+```
+
+Only the *gain* portion of a withdrawal is taxable, and the model already
+knows that share — it is the gap between the balance and the principal paid
+in, which the contributed line draws. On the shipped defaults Germany's
+26.375% headline, less the 30% Teilfreistellung, against a 68.4% gain share,
+gives **12.64%**.
+
+**This is non-circular, and must stay that way.** `accumulate()` was extracted
+from `compute()` precisely so `read()` can measure the gain share before any
+tax figure exists. It reads `inv`/`mon`/`rate`/ages/`stages` and nothing else
+— never the target, never a tax rate. The coast threshold is layered on
+afterwards in `compute()`, because it alone needs the target. If a change ever
+makes the accumulation path depend on tax, the derivation is invalid and
+`check-model.mjs` will say so: it asserts that switching country moves the
+target but not the balance path.
+
+The table lives in `COUNTRIES`, two numbers per country plus a `caveat` where
+the regime does not fit a single withdrawal rate. `CHECKED_AS_OF` travels with
+it and is shown in the UI, because tax law changes and this file cannot update
+itself. Source: Tax Foundation, *Capital Gains Tax Rates in Europe 2026*
+(Bloomberg Tax, PwC), published 2026-03-09.
+
+Deliberate simplifications, all stated in the tax tooltip:
+
+- **One rate, fixed at the retirement date.** In reality the gain share rises
+  through the drawdown as principal is spent.
+- **The gain share comes from the contributing path.** Someone who actually
+  coasts contributes nothing further, so more of their pot is growth and their
+  real rate is higher — about 15.8% against 12.6% on the defaults.
+- **`equityExemption` assumes equity UCITS.** Germany's Teilfreistellung does
+  not apply to directly held shares, whose real rate is roughly 8pp higher.
+- **Progressive, holding-period and deemed-return regimes get one
+  representative rate plus a caveat**, not a per-country function. The
+  Netherlands is the worst fit: Box 3 taxes a deemed return on assets, not
+  withdrawals, so its 36% is a stand-in and its caveat says so. Modelling it
+  properly — as a drag on the real return rather than a withdrawal tax — is
+  the honest alternative and is deliberately out of scope.
+
+Every preset is a starting point: typing in the tax box takes ownership (a
+hidden `#taxOverride` input, same pattern as `mode`/`savingsMode`/`country`),
+the estimate stops writing to the control, a reset appears, and the typed rate
+survives later edits to the plan that move the estimate underneath it.
+Choosing a different country is the one action that discards it.
 
 ### Intra-year timing
 
@@ -81,7 +134,7 @@ copy differ in deplete mode (see "Deplete-mode drawdown" below).
 Balance path, one step per year:
 
 ```
-bal = bal · (1 + r) + annualContribution · contribFactor
+bal = bal · (1 + r) + annualContribution · contribFactor   # in accumulate()
 ```
 
 `annualContribution` is either a constant (`mon · 12`, flat mode, the
@@ -248,20 +301,20 @@ real, €3,000/month net wanted, 3.5% SWR, 14% tax, maintain/SWR-based mode:
 
 | Quantity | Value |
 |---|---|
-| Independence target | €1,196,013 |
-| Coast number today | €169,889 |
-| Balance at 65 | €1,552,924 |
-| Crossover age | 46.59 |
-| Required monthly | €759 (displayed €760, rounded up to nearest 10) |
+| Independence target | €1,177,353 |
+| Coast number today | €167,238 |
+| Balance at 65 | €1,552,924 (unchanged by the tax work — the balance path never reads tax) |
+| Crossover age | 45.97 |
+| Required monthly | €747 (displayed €750, rounded up to nearest 10) |
 
 Same defaults, other modes:
 
 | Quantity | Value |
 |---|---|
-| Independence target, true perpetuity | €859,715 |
-| Independence target, deplete to age 90 | €605,839 |
-| Coast number today, deplete to age 90 | €86,057 |
-| Required monthly, deplete to age 90 | €361 |
+| Independence target, true perpetuity | €846,301 |
+| Independence target, deplete to age 90 | €596,386 |
+| Coast number today, deplete to age 90 | €84,714 |
+| Required monthly, deplete to age 90 | €355 |
 | Balance at 65, deplete to age 90 | €1,552,924 (unchanged — confirms the accumulation phase is decoupled from mode) |
 
 Implied first-year withdrawal rate (`gross / target`) on those same defaults:
@@ -272,10 +325,19 @@ Staged savings — same defaults, `stageCount:3, stage1: €500/10yr, stage2:
 
 | Quantity | Value |
 |---|---|
-| Independence target | €1,196,013 (unchanged — target formulas never read `stages`) |
-| Required monthly | €759 (unchanged — a flat-rate concept regardless of mode) |
+| Independence target | €1,148,426 |
+| Required monthly | €727 |
 | Balance at 65 | €2,024,275 |
-| Crossover age | 49.11 |
+| Crossover age | 47.93 |
+
+**The staged target no longer matches the flat one, and that is correct.** It
+used to, because no target formula read `stages`. Now the tax rate is derived
+from the gain share, and this staged plan pays in more principal (€880,000
+against €490,000), so less of the pot is taxable gain — 56.5% against 68.4% —
+so it is taxed at 10.44% rather than 12.64% and needs a smaller pot. Switching
+flat↔staged moving the target is the derivation working, not drift. The same
+goes for required monthly, which is still a flat-rate concept but is computed
+against a target that now depends on the plan.
 
 Contributed line — shipped defaults (flat mode), age 25→65, €1,000/mo:
 
@@ -348,9 +410,16 @@ values. This is deliberate and matters if either is touched again:
   fire, since none of those can be mid-entry. A handler that writes to the
   box the user is typing in reintroduces fixed bug 1 below.
 
+The withdrawal-tax control joined this pattern when the rate became derived
+(fixed bug 6 below): `wtax` is the number input, `wtaxRange` the slider. It
+differs from the other four in one way — while the country estimate is in
+charge, `render()` writes the derived value into both; once `#taxOverride` is
+set the user owns them and `render()` keeps its hands off.
+
 Current bounds: age slider 0–100 (number input 0–120), invested-today slider
 €0–10,000,000 step €10,000 (number input unbounded above), monthly-savings
-slider €0–50,000 step €100 (number input unbounded above).
+slider €0–50,000 step €100 (number input unbounded above), withdrawal-tax
+slider 0–35% step 0.5 (number input clamped 0–60 in `read()`).
 
 Those `min`/`max`/`step` attributes are **validation hints, not constraints** —
 `.value` returns whatever was typed, so `"25.5"`, `"-500"` and `"500"` all
@@ -441,7 +510,17 @@ Don't reintroduce these.
    that sweep.
 5. **Firefox range thumb** was 14px against Chrome's 18px, and Firefox drew its
    default bordered track. Both are now explicitly styled.
-6. **Everything booked at the year end.** Contributions were added as a
+6. **A tax control that could not hold its own value.** `wtax` was a range
+   slider only, `min=0 max=20 step=1`. A derived rate of 12.64% does not exist
+   on an integer grid and Ireland's ~22.6% is off the end of it, so the
+   control had to become the dual range-plus-number pair the age and money
+   fields use, 0–35 on the slider and clamped 0–60 in `read()`. The override
+   flag lives in a hidden input, not a module variable: a top-level `let` in a
+   `vm` context is a lexical binding and never a property of the context
+   object, so a module variable is invisible to `tools/`. Three separate
+   places in the plan assumed otherwise — if you add state, put it in the DOM
+   like `mode`, `savingsMode`, `stageCount`, `country` and `taxOverride`.
+7. **Everything booked at the year end.** Contributions were added as a
    single lump at each year end and withdrawals taken at each year end, so a
    year's saving earned nothing and a year's spending earned a full year. Both
    lean the same way — optimistic — and together they moved the shipped
@@ -449,7 +528,7 @@ Don't reintroduce these.
    target. Replaced with the two exact factors above. **This moved almost every
    regression anchor**; the SWR target, the coast number and the contributed
    line are the ones that did not, each for a reason worth preserving.
-7. **Captions that described the wrong formula.** The derived-target box
+8. **Captions that described the wrong formula.** The derived-target box
    always read "net/yr → gross withdrawn ÷ SWR%", in all three modes. In
    deplete and perpetuity mode that division does not produce the number
    printed directly above it — on the defaults it describes €1,196,000 while
@@ -457,21 +536,21 @@ Don't reintroduce these.
    over-draw note is **cleared** rather than merely hidden when it does not
    apply, so the DOM never carries a stale sentence that only a CSS class is
    keeping off screen.
-8. **One legend entry for two different lines.** In deplete mode the green
+9. **One legend entry for two different lines.** In deplete mode the green
    line is the accumulation path up to retirement and the drawdown after it,
    but the legend called the whole thing "Balance if you keep saving" — you
    are not saving during the drawdown. It now reads "Balance — saving, then
    drawing down" in deplete mode, and the target entry becomes "Target at
    retirement", since the target is a requirement at a point in time rather
    than a floor the drawdown maintains.
-9. **Tooltip overflow, twice.** The `.info` tooltips are centred on an icon
+10. **Tooltip overflow, twice.** The `.info` tooltips are centred on an icon
    that can sit near the panel edge, so `placeTip()` measures and sets a
    `--shift` variable to keep the bubble inside the viewport, with the arrow
    staying on the icon. The chart tooltip had the same bug and did not
    inherit the fix, because it tracks a pointer rather than an icon: at 375px
    wide it ran ~120px off the right edge. It now flips and clamps itself (see
    "Chart hover").
-10. **Controls with no accessible name.** Every `<label>` was bare — no `for`,
+11. **Controls with no accessible name.** Every `<label>` was bare — no `for`,
    not wrapping — so all 22 sliders and number boxes were anonymous to a
    screen reader and clicking a label focused nothing. Labels now point at
    their slider; the paired number boxes carry their own `aria-label` (two
@@ -493,7 +572,8 @@ node tools/check-model.mjs     # re-derives the regression anchors, sweeps edge 
                                # checks input sanitizing (rounding, clamps, non-destructive write-back)
                                # the markup contract (accessible names, chip state, link previews)
                                # that captions/legend track the active mode, and that the
-                               # monthly timing factors are exact (month-by-month simulation)
+                               # monthly timing factors are exact (month-by-month simulation),
+                               # and the country table, derived tax and override behaviour
 node tools/check-labels.mjs    # 4 sweeps (~300k scenarios total: maintain, perpetuity, deplete, staged) for chart label collisions, ~2min
 ```
 
@@ -527,8 +607,18 @@ guide line, marker dots, and an exact-value tooltip (age, balance,
 contributed, and coast threshold where applicable). See "Contributed line
 (chart)" and "Chart hover" above for the exact mechanics.
 
+**Shipped — euro-area country presets.** A picker for all 21 euro-area EU
+members, with the withdrawal tax derived from the chosen country and the
+plan's own gain share, and the US anchoring removed from the shortcut chips
+and the withdrawal-rate copy. See "Country tax presets" above.
+
 **Also discussed, not started:**
 
+- Non-euro EU states (Czechia, Denmark, Hungary, Poland, Romania, Sweden).
+  Out of scope by decision: the page is EUR and `de-DE` formatted throughout,
+  so this is a multi-currency job, not a country-table entry.
+- Modelling a change of tax residence during the plan — save in Germany,
+  retire in Portugal. The country table is the foundation it would build on.
 - State pension input (gesetzliche Rente) reducing the income the portfolio
   must cover. Biggest realism gain for a German user.
 - Nominal/real toggle, re-expressing figures in future euros at an inflation
