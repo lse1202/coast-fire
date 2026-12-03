@@ -508,7 +508,9 @@ console.log('\nCountry table');
     (c => !!c && Math.abs(c.headline - 0.26375) < 1e-9 && Math.abs(c.equityExemption - 0.30) < 1e-9)(by('DE'))) && ok;
 
   // Countries whose regime does not fit a single withdrawal rate must say so.
-  const needCaveat = ['NL','ES','FI','SI','SK','GR','BE','PT','LU','CY','MT','IE'];
+    // LV's 28.5% is 25.5% plus a high-income surcharge, the same construction
+  // as FR's 34% and FI's 34% — so it owes the reader the same explanation.
+  const needCaveat = ['NL','ES','FI','SI','SK','GR','BE','PT','LU','CY','MT','IE','LV','FR'];
   const silent = needCaveat.filter(code => { const c = by(code); return !c || typeof c.caveat !== 'string' || c.caveat.length < 20; });
   ok = report('every country whose regime does not fit carries a caveat', silent.length === 0,
     silent.length ? `silent: ${silent.join(', ')}` : `${needCaveat.length} caveats`) && ok;

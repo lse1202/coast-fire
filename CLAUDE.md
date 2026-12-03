@@ -59,7 +59,8 @@ Deliberate simplifications, all stated in the tax tooltip:
   coasts contributes nothing further, so more of their pot is growth and their
   real rate is higher — about 15.8% against 12.6% on the defaults.
 - **`equityExemption` assumes equity UCITS.** Germany's Teilfreistellung does
-  not apply to directly held shares, whose real rate is roughly 8pp higher.
+  not apply to directly held shares, whose real rate is roughly 5.4pp higher
+  (18.05% against 12.64% on the defaults).
 - **Progressive, holding-period and deemed-return regimes get one
   representative rate plus a caveat**, not a per-country function. The
   Netherlands is the worst fit: Box 3 taxes a deemed return on assets, not

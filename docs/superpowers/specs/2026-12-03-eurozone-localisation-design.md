@@ -250,7 +250,9 @@ Linda's to overturn.
    that is rejected as overcomplication.
 5. **`equityExemption` assumes the user holds equity UCITS**, which is what
    Germany's 30% Teilfreistellung requires. A direct-share holder's real rate
-   is roughly 8pp higher. This is stated in the tooltip rather than made into
+   is roughly 5.4pp higher — 18.05% against 12.64% on the defaults. (An
+   earlier draft said 8pp, which is the gap at a 100% gain share, not at this
+   plan's.) This is stated in the tooltip rather than made into
    a second control.
 6. **The derived rate recomputes live**, on every render, including mid-drag.
    That it moves with the plan is the point of approach B.
