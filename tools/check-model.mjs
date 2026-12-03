@@ -594,5 +594,48 @@ console.log('\nTax override');
     scenario({ ...DEFAULTS, taxOverride: '1', wtax: '10' }).p.tgt) && ok;
 }
 
+// Picking a country is the one action that should discard a typed rate: the
+// user has just told the tool something that changes the estimate's basis.
+// selectCountry() is the select's handler, extracted so it can be exercised
+// here — the DOM shim's addEventListener is a no-op, so a listener body that
+// stays inline is a listener body that is never tested.
+console.log('\nCountry picker');
+{
+  const { ctx, els } = session();
+  scenario({ ...DEFAULTS, country: 'DE', taxOverride: '1', wtax: '20' });
+  ok = report('precondition: the override is in force', ctx.read().wtax === 20) && ok;
+  ctx.selectCountry('IT');
+  ok = report('changing country clears the override', els.taxOverride.value === '0') && ok;
+  ok = report('...and re-applies that country\'s estimate',
+    Math.abs(ctx.read().wtax - ctx.read().derivedTax) < 1e-12 && els.country.value === 'IT',
+    `${ctx.read().wtax.toFixed(2)}%`) && ok;
+
+  // Review Focus 5: a regime that does not fit must say so on screen
+  scenario({ ...DEFAULTS, country: 'NL' });
+  ok = report('caveat country renders its caveat',
+    els.countryCaveat.textContent.length > 20 && /deemed/i.test(els.countryCaveat.textContent)) && ok;
+  scenario({ ...DEFAULTS, country: 'DE' });
+  ok = report('non-caveat country renders nothing', els.countryCaveat.textContent === '',
+    `"${els.countryCaveat.textContent.slice(0,40)}"`) && ok;
+  ok = report('the as-of date is on screen', els.taxAsOf.textContent.includes('2026-03-09'),
+    els.taxAsOf.textContent) && ok;
+  ok = report('the reset names the selected country',
+    els.taxReset.textContent === 'Use the estimate for Germany') && ok;
+
+  // The <select> carries no value= attribute for the harness to seed, so an
+  // unset country must still resolve rather than blanking the whole model.
+  const unset = scenario({ ...DEFAULTS, country: '' });
+  ok = report('an unset country falls back to Germany',
+    unset.p.ctry.code === 'DE' && Number.isFinite(unset.p.tgt)) && ok;
+}
+{
+  const sel = /<select[^>]*id="country"[\s\S]*?<\/select>/.exec(HTML);
+  ok = report('the country select exists', !!sel) && ok;
+  const opts = sel ? (sel[0].match(/<option /g) || []).length : 0;
+  ok = report('it offers all 21 euro-area members', opts === 21, `${opts} options`) && ok;
+  ok = report('it has an accessible name',
+    /<label[^>]*\sfor="country"/.test(HTML) || (!!sel && /aria-label=/.test(sel[0]))) && ok;
+}
+
 console.log(ok ? '\nAll model checks passed.\n' : '\nMODEL CHECKS FAILED.\n');
 process.exit(ok ? 0 : 1);
