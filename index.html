@@ -345,8 +345,8 @@ svg text{font-family:'Inter',sans-serif}
         <div class="ctrl-head"><span class="lbl"><label for="rate">Real return (after inflation)</label><span class="info" tabindex="0" role="button" aria-label="What is real return?">i<span class="tip">The <b>real return</b> is nominal portfolio growth net of inflation (approximately r<sub>real</sub> ≈ r<sub>nominal</sub> − π). Working in real terms holds every figure at constant purchasing power, so no separate inflation adjustment is needed. A globally diversified equity index has delivered ~5% real historically; adding ~2% inflation implies ~7% nominal.</span></span></span><span class="ctrl-val" id="v_ret2">5.0%</span></div>
         <input type="range" id="rate" min="2" max="8" step="0.25" value="5">
         <div class="chips" id="rateChips" role="group" aria-label="Real return shortcuts">
+          <button class="chip" aria-pressed="false" data-t="4">4% cautious</button>
           <button class="chip" aria-pressed="false" data-t="5">5% global</button>
-          <button class="chip" aria-pressed="false" data-t="6.5">6.5% US-tilt</button>
         </div>
       </div>
 
@@ -356,12 +356,11 @@ svg text{font-family:'Inter',sans-serif}
       </div>
 
       <div class="ctrl">
-        <div class="ctrl-head"><span class="lbl"><label for="swr">Withdrawal rate</label><span class="info" tabindex="0" role="button" aria-label="What is the withdrawal rate?">i<span class="tip">The annual <b>safe withdrawal rate (SWR)</b> is the fraction of the portfolio drawn down per year; its reciprocal gives the target multiple (3.5% ⇒ ~28.6× annual spending). The 4% rule targets a ~30-year horizon; 3–3.5% adds a margin against <b>sequence-of-returns risk</b> for longer or earlier retirements.</span></span></span><span class="ctrl-val" id="v_swr">3.50%</span></div>
+        <div class="ctrl-head"><span class="lbl"><label for="swr">Withdrawal rate</label><span class="info" tabindex="0" role="button" aria-label="What is the withdrawal rate?">i<span class="tip">The annual <b>safe withdrawal rate (SWR)</b> is the fraction of the portfolio drawn down per year; its reciprocal gives the target multiple (3.5% &rArr; ~28.6&times; annual spending). Setting it below your expected return is what buys a margin against <b>sequence-of-returns risk</b> &mdash; a bad run of years early in retirement, when withdrawals and losses compound against each other.<br><br>Where to set it is contested. Estimates drawn from a broad sample of developed markets come out materially below the familiar US figures, since the US was the strongest market of the twentieth century and planning off its record flatters everyone else. Forward-looking work clusters around 3.5&ndash;3.9% for a 30-year retirement, and lower for a longer one.</span></span></span><span class="ctrl-val" id="v_swr">3.50%</span></div>
         <input type="range" id="swr" min="2.5" max="5" step="0.25" value="3.5">
         <div class="chips" id="swrChips" role="group" aria-label="Withdrawal rate shortcuts">
           <button class="chip" aria-pressed="false" data-t="3">3%</button>
           <button class="chip" aria-pressed="false" data-t="3.5">3.5%</button>
-          <button class="chip" aria-pressed="false" data-t="4">4%</button>
         </div>
       </div>
 
