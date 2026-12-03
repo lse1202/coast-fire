@@ -637,5 +637,29 @@ console.log('\nCountry picker');
     /<label[^>]*\sfor="country"/.test(HTML) || (!!sel && /aria-label=/.test(sel[0]))) && ok;
 }
 
+// The shortcut chips and the withdrawal-rate copy treated US market history as
+// the reference point everything else deviates from. The default NUMBERS stay
+// where they are — the tool states the case rather than making the choice.
+console.log('\nChips and copy are not US-anchored');
+{
+  const swrGroup = (/<div class="chips" id="swrChips"[\s\S]*?<\/div>/.exec(HTML) || [''])[0];
+  const rateGroup = (/<div class="chips" id="rateChips"[\s\S]*?<\/div>/.exec(HTML) || [''])[0];
+  ok = report('no US-tilt chip remains', !HTML.includes('US-tilt')) && ok;
+  ok = report('no 4% withdrawal chip remains', !/data-t="4"/.test(swrGroup),
+    swrGroup.replace(/\s+/g,' ').slice(0,90)) && ok;
+  ok = report('the return chips offer a cautious option', /data-t="4"/.test(rateGroup),
+    rateGroup.replace(/\s+/g,' ').slice(0,90)) && ok;
+  ok = report('the withdrawal tooltip no longer anchors on the 4% rule',
+    !/The 4% rule targets/.test(HTML)) && ok;
+  ok = report('...and cites developed-market evidence instead',
+    /developed market/i.test(HTML)) && ok;
+  ok = report('defaults are untouched',
+    /<input type="range" id="swr"[^>]*value="3\.5"/.test(HTML) &&
+    /<input type="range" id="rate"[^>]*value="5"/.test(HTML)) && ok;
+  ok = report('every chip still carries aria-pressed',
+    (HTML.match(/<button class="chip"/g) || []).length ===
+    (HTML.match(/<button class="chip" aria-pressed="/g) || []).length) && ok;
+}
+
 console.log(ok ? '\nAll model checks passed.\n' : '\nMODEL CHECKS FAILED.\n');
 process.exit(ok ? 0 : 1);
