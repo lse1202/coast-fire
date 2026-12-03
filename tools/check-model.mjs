@@ -2,7 +2,7 @@
 // Re-derives the regression anchors in CLAUDE.md and sweeps the slider extremes
 // for non-finite output. Exits non-zero on any failure.
 
-import { scenario, fmt, report } from './harness.mjs';
+import { scenario, fmt, report, HTML } from './harness.mjs';
 
 let ok = true;
 
@@ -234,6 +234,120 @@ console.log('\nContributed line (pure running sum, no compounding)');
     stage1Amt: FLAT_MON, stage1Dur: 15, stage2Amt: FLAT_MON, stage2Dur: 15, stage3Amt: FLAT_MON });
   ok = report('uniform staged plan matches flat mode contributed exactly',
     Math.round(staged.c.series.at(-1).contributed) === Math.round(flat.c.series.at(-1).contributed)) && ok;
+}
+
+// Input handling: read() is the only place ages are rounded and ordered, and
+// it must do so without writing back into the input elements — a box rewritten
+// mid-keystroke cannot be typed into. scenario() calls the page's own update(),
+// so a regression that reintroduces the write-back shows up as a changed box.
+console.log('\nInput handling (rounding + non-destructive clamp)');
+{
+  const frac = scenario({ ...DEFAULTS, cur: '25.5' });
+  ok = report('fractional age is rounded', frac.p.cur === 26, `got ${frac.p.cur}`) && ok;
+  ok = report('series ends exactly at retirement age',
+    frac.c.series.at(-1).age === frac.p.ret, `${frac.c.series.at(-1).age} vs ${frac.p.ret}`) && ok;
+  ok = report('coast line reaches the target at retirement',
+    Math.abs(frac.c.series.at(-1).thr - frac.p.tgt) < 1e-6) && ok;
+
+  const half = scenario({ ...DEFAULTS, ret: '64.5' });
+  ok = report('fractional retirement age is rounded too', half.p.ret === 65, `got ${half.p.ret}`) && ok;
+  ok = report('whole number of accumulation years', Number.isInteger(half.c.years)) && ok;
+}
+{
+  const low = scenario({ ...DEFAULTS, ret: 3 });
+  ok = report('retirement below current age clamps in the model',
+    low.p.ret === low.p.cur + 1, `ret ${low.p.ret}, cur ${low.p.cur}`) && ok;
+  ok = report('...without rewriting the box being typed into',
+    low.els.ret.value === '3', `box reads "${low.els.ret.value}"`) && ok;
+
+  const blank = scenario({ ...DEFAULTS, ret: '' });
+  ok = report('cleared retirement box still yields a valid pair',
+    blank.p.ret === blank.p.cur + 1 && blank.els.ret.value === '') && ok;
+
+  const plan = scenario({ ...DEFAULTS, mode: 'deplete', ret: 65, planAge: 40 });
+  ok = report('plan-until age clamps above retirement',
+    plan.p.planAge === plan.p.ret + 1, `got ${plan.p.planAge}`) && ok;
+}
+{
+  // min/max on an <input type=number> are validation hints, not constraints:
+  // .value returns whatever was typed, so read() has to do the clamping.
+  const negMon = scenario({ ...DEFAULTS, mon: -500 });
+  ok = report('negative monthly saving clamps to zero', negMon.p.mon === 0) && ok;
+  ok = report('...so the balance line never goes below the axis',
+    negMon.c.series.every((d) => d.bal >= 0)) && ok;
+
+  const negInv = scenario({ ...DEFAULTS, inv: -50000 });
+  ok = report('negative invested-today clamps to zero', negInv.p.inv === 0) && ok;
+
+  const negAge = scenario({ ...DEFAULTS, cur: -10 });
+  ok = report('negative current age clamps to zero', negAge.p.cur === 0) && ok;
+
+  const blankInv = scenario({ ...DEFAULTS, inv: '' });
+  ok = report('empty money box reads as zero, not NaN',
+    blankInv.p.inv === 0 && Number.isFinite(blankInv.c.finalBal)) && ok;
+}
+{
+  const old = scenario({ ...DEFAULTS, cur: 500 });
+  ok = report('absurd current age clamps below the ceiling',
+    old.p.cur === 118, `got ${old.p.cur}`) && ok;
+  ok = report('...leaving room for retirement under it',
+    old.p.ret === 119 && old.p.ret <= 120, `ret ${old.p.ret}`) && ok;
+
+  const oldDep = scenario({ ...DEFAULTS, mode: 'deplete', cur: 500, ret: 500, planAge: 500 });
+  ok = report('the whole age chain stays ordered and capped',
+    oldDep.p.cur < oldDep.p.ret && oldDep.p.ret < oldDep.p.planAge && oldDep.p.planAge <= 120,
+    `${oldDep.p.cur} < ${oldDep.p.ret} < ${oldDep.p.planAge}`) && ok;
+  ok = report('...and still produces finite figures',
+    [oldDep.p.tgt, oldDep.c.coastNow, oldDep.c.finalBal, oldDep.c.reqMonthly].every(Number.isFinite)) && ok;
+}
+
+// Markup contract. These read index.html as text rather than through the DOM
+// shim, because what they assert is in the markup, not the model: a control
+// with no accessible name is invisible to a screen reader however correctly
+// it computes. Layout-dependent behaviour (the chart tooltip's viewport
+// clamp) can't be checked here — there is no layout engine — and is verified
+// in a browser instead.
+console.log('\nMarkup contract (accessible names, chip state, link previews)');
+{
+  const ids = (re) => [...HTML.matchAll(re)].map((m) => m[1]);
+  const labelled = new Set(ids(/<label[^>]*\sfor="(\w+)"/g));
+  const selfNamed = new Set(ids(/<input[^>]*id="(\w+)"[^>]*aria-label=/g));
+
+  const controls = [...HTML.matchAll(/<input[^>]*type="(range|number)"[^>]*id="(\w+)"[^>]*>/g)]
+    .map((m) => m[2])
+    .filter((id) => id !== 'gatePw');
+  const unnamed = controls.filter((id) => !labelled.has(id) && !selfNamed.has(id));
+  ok = report('every slider and number box has an accessible name',
+    unnamed.length === 0, unnamed.length ? `missing: ${unnamed.join(', ')}` : `${controls.length} controls`) && ok;
+
+  const groups = [...HTML.matchAll(/<div class="chips" id="(\w+)"([^>]*)>/g)];
+  ok = report('every chip group is a named group',
+    groups.length === 7 && groups.every(([, , attrs]) =>
+      /role="group"/.test(attrs) && /aria-label(ledby)?="/.test(attrs)),
+    `${groups.length} groups`) && ok;
+
+  const targets = ids(/aria-labelledby="(\w+)"/g);
+  ok = report('every aria-labelledby points at an id that exists',
+    targets.length > 0 && targets.every((t) => HTML.includes(`id="${t}"`)),
+    `${targets.length} references`) && ok;
+
+  const chips = (HTML.match(/<button class="chip"/g) || []).length;
+  const pressed = (HTML.match(/<button class="chip" aria-pressed="/g) || []).length;
+  ok = report('every chip ships with aria-pressed', chips > 0 && chips === pressed,
+    `${pressed}/${chips}`) && ok;
+
+  ok = report('chart hover is wired for touch as well as mouse',
+    HTML.includes("'touchstart'") && HTML.includes("'touchmove'") && HTML.includes("'touchend'")) && ok;
+}
+{
+  const og = /<meta property="og:url" content="(https:\/\/[^"]+)">/.exec(HTML);
+  ok = report('og:url is a real absolute URL', !!og, og ? og[1] : 'missing or relative') && ok;
+  ok = report('no CANONICAL_URL placeholder left behind', !HTML.includes('CANONICAL_URL')) && ok;
+  const card = /<meta name="twitter:card" content="([^"]+)">/.exec(HTML);
+  const hasImage = /^\s*<meta property="og:image"/m.test(HTML);
+  ok = report('twitter:card matches whether an og:image exists',
+    !!card && (hasImage ? card[1] === 'summary_large_image' : card[1] === 'summary'),
+    `card=${card && card[1]}, image=${hasImage}`) && ok;
 }
 
 console.log(ok ? '\nAll model checks passed.\n' : '\nMODEL CHECKS FAILED.\n');

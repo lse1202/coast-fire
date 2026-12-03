@@ -8,15 +8,22 @@
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#EFEDE6">
 
-<!-- Link previews. Replace CANONICAL_URL below with your real address once you
-     have it — Open Graph requires absolute URLs, relative ones are ignored. -->
+<!-- Link previews. Open Graph requires absolute URLs — relative ones are
+     ignored — so og:url has to name the live address, and must be updated if
+     the site ever moves off GitHub Pages (see docs/DEPLOY.md).
+     There is no preview image in the repo, so og:image stays out rather than
+     pointing at a 404, and twitter:card is "summary" accordingly: the
+     large-image card renders badly with no image to put in it. To add one,
+     drop a ~1200x630 PNG next to index.html, uncomment og:image, and switch
+     the card back to summary_large_image. -->
 <meta property="og:type" content="website">
 <meta property="og:title" content="Coast FIRE Calculator">
 <meta property="og:description" content="The lump sum that, left completely untouched, glides to your independence target by retirement.">
 <meta property="og:site_name" content="Coast FIRE Calculator">
-<!-- <meta property="og:url" content="CANONICAL_URL"> -->
-<!-- <meta property="og:image" content="CANONICAL_URL/preview.png"> -->
-<meta name="twitter:card" content="summary_large_image">
+<meta property="og:url" content="https://lse1202.github.io/coast-fire/">
+<link rel="canonical" href="https://lse1202.github.io/coast-fire/">
+<!-- <meta property="og:image" content="https://lse1202.github.io/coast-fire/preview.png"> -->
+<meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="Coast FIRE Calculator">
 <meta name="twitter:description" content="The lump sum that, left completely untouched, glides to your independence target by retirement.">
 
@@ -301,60 +308,60 @@ svg text{font-family:'Inter',sans-serif}
       <h2>Your assumptions</h2>
 
       <div class="ctrl">
-        <div class="ctrl-head"><label>Current age</label><span class="ctrl-val" id="v_cur">25</span></div>
+        <div class="ctrl-head"><label for="curRange">Current age</label><span class="ctrl-val" id="v_cur">25</span></div>
         <input type="range" id="curRange" min="0" max="100" step="1" value="25">
-        <input type="number" id="cur" class="ctrl-num" min="0" max="120" step="1" value="25" placeholder="exact age">
+        <input type="number" id="cur" class="ctrl-num" aria-label="Current age, exact value" min="0" max="120" step="1" value="25" placeholder="exact age">
       </div>
 
       <div class="ctrl">
-        <div class="ctrl-head"><label>Retirement age</label><span class="ctrl-val" id="v_ret">65</span></div>
+        <div class="ctrl-head"><label for="retRange">Retirement age</label><span class="ctrl-val" id="v_ret">65</span></div>
         <input type="range" id="retRange" min="0" max="100" step="1" value="65">
-        <input type="number" id="ret" class="ctrl-num" min="0" max="120" step="1" value="65" placeholder="exact age">
-        <div class="chips" id="retChips">
-          <button class="chip" data-t="50">Age 50</button>
-          <button class="chip" data-t="55">Age 55</button>
-          <button class="chip" data-t="60">Age 60</button>
+        <input type="number" id="ret" class="ctrl-num" aria-label="Retirement age, exact value" min="0" max="120" step="1" value="65" placeholder="exact age">
+        <div class="chips" id="retChips" role="group" aria-label="Retirement age shortcuts">
+          <button class="chip" aria-pressed="false" data-t="50">Age 50</button>
+          <button class="chip" aria-pressed="false" data-t="55">Age 55</button>
+          <button class="chip" aria-pressed="false" data-t="60">Age 60</button>
         </div>
       </div>
 
       <div class="ctrl">
-        <div class="ctrl-head"><label>Invested today</label><span class="ctrl-val" id="v_inv">&euro;10,000</span></div>
+        <div class="ctrl-head"><label for="invRange">Invested today</label><span class="ctrl-val" id="v_inv">&euro;10,000</span></div>
         <input type="range" id="invRange" min="0" max="10000000" step="10000" value="10000">
-        <input type="number" id="inv" class="ctrl-num" min="0" step="1000" value="10000" placeholder="exact amount">
+        <input type="number" id="inv" class="ctrl-num" aria-label="Invested today, exact value" min="0" step="1000" value="10000" placeholder="exact amount">
       </div>
 
       <div class="ctrl" id="monWrap">
-        <div class="ctrl-head"><label>Monthly savings</label><span class="ctrl-val" id="v_mon">&euro;1,000</span></div>
+        <div class="ctrl-head"><label for="monRange">Monthly savings</label><span class="ctrl-val" id="v_mon">&euro;1,000</span></div>
         <input type="range" id="monRange" min="0" max="50000" step="100" value="1000">
-        <input type="number" id="mon" class="ctrl-num" min="0" step="50" value="1000" placeholder="exact amount">
+        <input type="number" id="mon" class="ctrl-num" aria-label="Monthly savings, exact value" min="0" step="50" value="1000" placeholder="exact amount">
       </div>
 
       <div class="ctrl">
-        <div class="ctrl-head"><span class="lbl"><label>Real return (after inflation)</label><span class="info" tabindex="0" role="button" aria-label="What is real return?">i<span class="tip">The <b>real return</b> is nominal portfolio growth net of inflation (approximately r<sub>real</sub> ≈ r<sub>nominal</sub> − π). Working in real terms holds every figure at constant purchasing power, so no separate inflation adjustment is needed. A globally diversified equity index has delivered ~5% real historically; adding ~2% inflation implies ~7% nominal.</span></span></span><span class="ctrl-val" id="v_ret2">5.0%</span></div>
+        <div class="ctrl-head"><span class="lbl"><label for="rate">Real return (after inflation)</label><span class="info" tabindex="0" role="button" aria-label="What is real return?">i<span class="tip">The <b>real return</b> is nominal portfolio growth net of inflation (approximately r<sub>real</sub> ≈ r<sub>nominal</sub> − π). Working in real terms holds every figure at constant purchasing power, so no separate inflation adjustment is needed. A globally diversified equity index has delivered ~5% real historically; adding ~2% inflation implies ~7% nominal.</span></span></span><span class="ctrl-val" id="v_ret2">5.0%</span></div>
         <input type="range" id="rate" min="2" max="8" step="0.25" value="5">
-        <div class="chips" id="rateChips">
-          <button class="chip" data-t="5">5% global</button>
-          <button class="chip" data-t="6.5">6.5% US-tilt</button>
+        <div class="chips" id="rateChips" role="group" aria-label="Real return shortcuts">
+          <button class="chip" aria-pressed="false" data-t="5">5% global</button>
+          <button class="chip" aria-pressed="false" data-t="6.5">6.5% US-tilt</button>
         </div>
       </div>
 
       <div class="ctrl">
-        <div class="ctrl-head"><span class="lbl"><label>Net income wanted / month</label><span class="info" tabindex="0" role="button" aria-label="What is net income wanted?">i<span class="tip">The target <b>real net cash flow</b> you want to draw each month in retirement, expressed in today's euros (after tax). The model grosses this figure up by the tax rate set below to derive the required pre-tax withdrawal.</span></span></span><span class="ctrl-val" id="v_net">&euro;3,000</span></div>
+        <div class="ctrl-head"><span class="lbl"><label for="net">Net income wanted / month</label><span class="info" tabindex="0" role="button" aria-label="What is net income wanted?">i<span class="tip">The target <b>real net cash flow</b> you want to draw each month in retirement, expressed in today's euros (after tax). The model grosses this figure up by the tax rate set below to derive the required pre-tax withdrawal.</span></span></span><span class="ctrl-val" id="v_net">&euro;3,000</span></div>
         <input type="range" id="net" min="1000" max="8000" step="100" value="3000">
       </div>
 
       <div class="ctrl">
-        <div class="ctrl-head"><span class="lbl"><label>Withdrawal rate</label><span class="info" tabindex="0" role="button" aria-label="What is the withdrawal rate?">i<span class="tip">The annual <b>safe withdrawal rate (SWR)</b> is the fraction of the portfolio drawn down per year; its reciprocal gives the target multiple (3.5% ⇒ ~28.6× annual spending). The 4% rule targets a ~30-year horizon; 3–3.5% adds a margin against <b>sequence-of-returns risk</b> for longer or earlier retirements.</span></span></span><span class="ctrl-val" id="v_swr">3.50%</span></div>
+        <div class="ctrl-head"><span class="lbl"><label for="swr">Withdrawal rate</label><span class="info" tabindex="0" role="button" aria-label="What is the withdrawal rate?">i<span class="tip">The annual <b>safe withdrawal rate (SWR)</b> is the fraction of the portfolio drawn down per year; its reciprocal gives the target multiple (3.5% ⇒ ~28.6× annual spending). The 4% rule targets a ~30-year horizon; 3–3.5% adds a margin against <b>sequence-of-returns risk</b> for longer or earlier retirements.</span></span></span><span class="ctrl-val" id="v_swr">3.50%</span></div>
         <input type="range" id="swr" min="2.5" max="5" step="0.25" value="3.5">
-        <div class="chips" id="swrChips">
-          <button class="chip" data-t="3">3%</button>
-          <button class="chip" data-t="3.5">3.5%</button>
-          <button class="chip" data-t="4">4%</button>
+        <div class="chips" id="swrChips" role="group" aria-label="Withdrawal rate shortcuts">
+          <button class="chip" aria-pressed="false" data-t="3">3%</button>
+          <button class="chip" aria-pressed="false" data-t="3.5">3.5%</button>
+          <button class="chip" aria-pressed="false" data-t="4">4%</button>
         </div>
       </div>
 
       <div class="ctrl">
-        <div class="ctrl-head"><span class="lbl"><label>Tax on withdrawals (DE)</label><span class="info" tabindex="0" role="button" aria-label="What is the withdrawal tax?">i<span class="tip">Germany's <b>Abgeltungssteuer</b> levies ~26.4% (incl. Solidaritätszuschlag, plus church tax where applicable) on <i>realized</i> investment gains. Because only the capital-gain component of each withdrawal is taxable — not the returned principal — the effective average rate is lower, making ~12–15% a reasonable blended planning estimate.</span></span></span><span class="ctrl-val" id="v_wtax">14%</span></div>
+        <div class="ctrl-head"><span class="lbl"><label for="wtax">Tax on withdrawals (DE)</label><span class="info" tabindex="0" role="button" aria-label="What is the withdrawal tax?">i<span class="tip">Germany's <b>Abgeltungssteuer</b> levies ~26.4% (incl. Solidaritätszuschlag, plus church tax where applicable) on <i>realized</i> investment gains. Because only the capital-gain component of each withdrawal is taxable — not the returned principal — the effective average rate is lower, making ~12–15% a reasonable blended planning estimate.</span></span></span><span class="ctrl-val" id="v_wtax">14%</span></div>
         <input type="range" id="wtax" min="0" max="20" step="1" value="14">
       </div>
     </div>
@@ -363,78 +370,78 @@ svg text{font-family:'Inter',sans-serif}
       <h2>Plan settings</h2>
 
       <div class="ctrl">
-        <div class="ctrl-head"><span class="lbl"><label>Monthly savings mode</label><span class="info" tabindex="0" role="button" aria-label="Flat rate vs staged">i<span class="tip"><b>Flat rate</b> saves the same amount every month from now to retirement — the simplest assumption and the easiest to reason about. <b>Staged</b> lets the monthly amount step up (or down) at set ages instead, closer to how savings capacity actually tracks a career: entry-level pay, a raise, a mortgage paid off. The independence target and required-monthly figure are unaffected either way — only the accumulation path changes.</span></span></span></div>
+        <div class="ctrl-head"><span class="lbl"><label id="lbl_savingsMode">Monthly savings mode</label><span class="info" tabindex="0" role="button" aria-label="Flat rate vs staged">i<span class="tip"><b>Flat rate</b> saves the same amount every month from now to retirement — the simplest assumption and the easiest to reason about. <b>Staged</b> lets the monthly amount step up (or down) at set ages instead, closer to how savings capacity actually tracks a career: entry-level pay, a raise, a mortgage paid off. The independence target and required-monthly figure are unaffected either way — only the accumulation path changes.</span></span></span></div>
         <input type="hidden" id="savingsMode" value="flat">
-        <div class="chips" id="savingsModeChips">
-          <button class="chip" data-t="flat">Flat rate</button>
-          <button class="chip" data-t="staged">Staged</button>
+        <div class="chips" id="savingsModeChips" role="group" aria-labelledby="lbl_savingsMode">
+          <button class="chip" aria-pressed="false" data-t="flat">Flat rate</button>
+          <button class="chip" aria-pressed="false" data-t="staged">Staged</button>
         </div>
       </div>
 
       <div class="hidden" id="stagesPanel">
         <div class="ctrl hidden" id="stageCountWrap">
-          <div class="ctrl-head"><label>Number of stages</label></div>
+          <div class="ctrl-head"><label id="lbl_stageCount">Number of stages</label></div>
           <input type="hidden" id="stageCount" value="2">
-          <div class="chips" id="stageCountChips">
-            <button class="chip" data-t="2">2</button>
-            <button class="chip" data-t="3">3</button>
-            <button class="chip" data-t="4">4</button>
-            <button class="chip" data-t="5">5</button>
+          <div class="chips" id="stageCountChips" role="group" aria-labelledby="lbl_stageCount">
+            <button class="chip" aria-pressed="false" data-t="2">2</button>
+            <button class="chip" aria-pressed="false" data-t="3">3</button>
+            <button class="chip" aria-pressed="false" data-t="4">4</button>
+            <button class="chip" aria-pressed="false" data-t="5">5</button>
           </div>
         </div>
 
         <div class="stage-row">
-          <div class="stage-card hidden" id="stage1AmtWrap">
+          <div class="stage-card hidden" id="stage1AmtWrap" role="group" aria-label="Stage 1">
             <div class="ctrl">
-              <div class="ctrl-head"><label>Stage 1</label><span class="ctrl-val" id="v_stage1Amt">&euro;500</span></div>
+              <div class="ctrl-head"><label for="stage1Amt">Stage 1</label><span class="ctrl-val" id="v_stage1Amt">&euro;500</span></div>
               <input type="range" id="stage1Amt" min="0" max="5000" step="50" value="500">
               <div class="ctrl-sub" id="stage1Range"></div>
             </div>
             <div class="ctrl hidden" id="stage1DurWrap">
-              <div class="ctrl-head"><label>&hellip; for how many years</label><span class="ctrl-val" id="v_stage1Dur">10</span></div>
+              <div class="ctrl-head"><label for="stage1Dur">&hellip; for how many years</label><span class="ctrl-val" id="v_stage1Dur">10</span></div>
               <input type="range" id="stage1Dur" min="1" max="40" step="1" value="10">
             </div>
           </div>
 
-          <div class="stage-card hidden" id="stage2AmtWrap">
+          <div class="stage-card hidden" id="stage2AmtWrap" role="group" aria-label="Stage 2">
             <div class="ctrl">
-              <div class="ctrl-head"><label>Stage 2</label><span class="ctrl-val" id="v_stage2Amt">&euro;1,500</span></div>
+              <div class="ctrl-head"><label for="stage2Amt">Stage 2</label><span class="ctrl-val" id="v_stage2Amt">&euro;1,500</span></div>
               <input type="range" id="stage2Amt" min="0" max="5000" step="50" value="1500">
               <div class="ctrl-sub" id="stage2Range"></div>
             </div>
             <div class="ctrl hidden" id="stage2DurWrap">
-              <div class="ctrl-head"><label>&hellip; for how many years</label><span class="ctrl-val" id="v_stage2Dur">10</span></div>
+              <div class="ctrl-head"><label for="stage2Dur">&hellip; for how many years</label><span class="ctrl-val" id="v_stage2Dur">10</span></div>
               <input type="range" id="stage2Dur" min="1" max="40" step="1" value="10">
             </div>
           </div>
 
-          <div class="stage-card hidden" id="stage3AmtWrap">
+          <div class="stage-card hidden" id="stage3AmtWrap" role="group" aria-label="Stage 3">
             <div class="ctrl">
-              <div class="ctrl-head"><label>Stage 3</label><span class="ctrl-val" id="v_stage3Amt">&euro;2,500</span></div>
+              <div class="ctrl-head"><label for="stage3Amt">Stage 3</label><span class="ctrl-val" id="v_stage3Amt">&euro;2,500</span></div>
               <input type="range" id="stage3Amt" min="0" max="5000" step="50" value="2500">
               <div class="ctrl-sub" id="stage3Range"></div>
             </div>
             <div class="ctrl hidden" id="stage3DurWrap">
-              <div class="ctrl-head"><label>&hellip; for how many years</label><span class="ctrl-val" id="v_stage3Dur">10</span></div>
+              <div class="ctrl-head"><label for="stage3Dur">&hellip; for how many years</label><span class="ctrl-val" id="v_stage3Dur">10</span></div>
               <input type="range" id="stage3Dur" min="1" max="40" step="1" value="10">
             </div>
           </div>
 
-          <div class="stage-card hidden" id="stage4AmtWrap">
+          <div class="stage-card hidden" id="stage4AmtWrap" role="group" aria-label="Stage 4">
             <div class="ctrl">
-              <div class="ctrl-head"><label>Stage 4</label><span class="ctrl-val" id="v_stage4Amt">&euro;3,500</span></div>
+              <div class="ctrl-head"><label for="stage4Amt">Stage 4</label><span class="ctrl-val" id="v_stage4Amt">&euro;3,500</span></div>
               <input type="range" id="stage4Amt" min="0" max="5000" step="50" value="3500">
               <div class="ctrl-sub" id="stage4Range"></div>
             </div>
             <div class="ctrl hidden" id="stage4DurWrap">
-              <div class="ctrl-head"><label>&hellip; for how many years</label><span class="ctrl-val" id="v_stage4Dur">10</span></div>
+              <div class="ctrl-head"><label for="stage4Dur">&hellip; for how many years</label><span class="ctrl-val" id="v_stage4Dur">10</span></div>
               <input type="range" id="stage4Dur" min="1" max="40" step="1" value="10">
             </div>
           </div>
 
-          <div class="stage-card hidden" id="stage5AmtWrap">
+          <div class="stage-card hidden" id="stage5AmtWrap" role="group" aria-label="Stage 5">
             <div class="ctrl">
-              <div class="ctrl-head"><label>Stage 5</label><span class="ctrl-val" id="v_stage5Amt">&euro;4,000</span></div>
+              <div class="ctrl-head"><label for="stage5Amt">Stage 5</label><span class="ctrl-val" id="v_stage5Amt">&euro;4,000</span></div>
               <input type="range" id="stage5Amt" min="0" max="5000" step="50" value="4000">
               <div class="ctrl-sub" id="stage5Range"></div>
             </div>
@@ -443,25 +450,25 @@ svg text{font-family:'Inter',sans-serif}
       </div>
 
       <div class="ctrl">
-        <div class="ctrl-head"><span class="lbl"><label>At retirement, the portfolio should</label><span class="info" tabindex="0" role="button" aria-label="Maintain vs deplete">i<span class="tip"><b>Maintain</b> keeps the portfolio's real value intact indefinitely — you draw the target income but principal is never spent down. <b>Deplete</b> sizes the target to spend the portfolio to exactly zero by a chosen age instead, which needs a noticeably smaller balance up front. Choose deplete if leaving an inheritance isn't a goal.</span></span></span></div>
+        <div class="ctrl-head"><span class="lbl"><label id="lbl_mode">At retirement, the portfolio should</label><span class="info" tabindex="0" role="button" aria-label="Maintain vs deplete">i<span class="tip"><b>Maintain</b> keeps the portfolio's real value intact indefinitely — you draw the target income but principal is never spent down. <b>Deplete</b> sizes the target to spend the portfolio to exactly zero by a chosen age instead, which needs a noticeably smaller balance up front. Choose deplete if leaving an inheritance isn't a goal.</span></span></span></div>
         <input type="hidden" id="mode" value="maintain">
-        <div class="chips" id="modeChips">
-          <button class="chip" data-t="maintain">Last forever</button>
-          <button class="chip" data-t="deplete">Deplete by an age</button>
+        <div class="chips" id="modeChips" role="group" aria-labelledby="lbl_mode">
+          <button class="chip" aria-pressed="false" data-t="maintain">Last forever</button>
+          <button class="chip" aria-pressed="false" data-t="deplete">Deplete by an age</button>
         </div>
       </div>
 
       <div class="ctrl" id="maintainDefWrap">
-        <div class="ctrl-head"><span class="lbl"><label>How &ldquo;forever&rdquo; is defined</label><span class="info" tabindex="0" role="button" aria-label="SWR vs perpetuity">i<span class="tip"><b>SWR-based</b> (recommended) sizes the target as spend &divide; withdrawal rate — the same reciprocal-multiple logic as the withdrawal rate above, which already reserves a margin for sequence-of-returns risk (3.5% ⇒ ~28.6×). <b>True perpetuity</b> uses spend &divide; real return directly instead (5% ⇒ 20×) — smaller, and optimistic, because it assumes returns arrive smoothly with no down-year sequencing risk.</span></span></span></div>
+        <div class="ctrl-head"><span class="lbl"><label id="lbl_maintainDef">How &ldquo;forever&rdquo; is defined</label><span class="info" tabindex="0" role="button" aria-label="SWR vs perpetuity">i<span class="tip"><b>SWR-based</b> (recommended) sizes the target as spend &divide; withdrawal rate — the same reciprocal-multiple logic as the withdrawal rate above, which already reserves a margin for sequence-of-returns risk (3.5% ⇒ ~28.6×). <b>True perpetuity</b> uses spend &divide; real return directly instead (5% ⇒ 20×) — smaller, and optimistic, because it assumes returns arrive smoothly with no down-year sequencing risk.</span></span></span></div>
         <input type="hidden" id="maintainDef" value="swr">
-        <div class="chips" id="maintainDefChips">
-          <button class="chip" data-t="swr">SWR-based (recommended)</button>
-          <button class="chip" data-t="perpetuity">True perpetuity</button>
+        <div class="chips" id="maintainDefChips" role="group" aria-labelledby="lbl_maintainDef">
+          <button class="chip" aria-pressed="false" data-t="swr">SWR-based (recommended)</button>
+          <button class="chip" aria-pressed="false" data-t="perpetuity">True perpetuity</button>
         </div>
       </div>
 
       <div class="ctrl hidden" id="planAgeWrap">
-        <div class="ctrl-head"><span class="lbl"><label>Plan until age</label><span class="info" tabindex="0" role="button" aria-label="What is plan-until age?">i<span class="tip">How long the portfolio needs to last past retirement. The target is the present value of an annuity that pays your net income every year and reaches exactly zero at this age, discounted at the real return above — which ignores sequence-of-returns risk, the same reason safe withdrawal rates in practice sit below expected real returns.</span></span></span><span class="ctrl-val" id="v_planAge">90</span></div>
+        <div class="ctrl-head"><span class="lbl"><label for="planAge">Plan until age</label><span class="info" tabindex="0" role="button" aria-label="What is plan-until age?">i<span class="tip">How long the portfolio needs to last past retirement. The target is the present value of an annuity that pays your net income every year and reaches exactly zero at this age, discounted at the real return above — which ignores sequence-of-returns risk, the same reason safe withdrawal rates in practice sit below expected real returns.</span></span></span><span class="ctrl-val" id="v_planAge">90</span></div>
         <input type="range" id="planAge" min="41" max="105" step="1" value="90">
       </div>
 
@@ -584,11 +591,45 @@ const inputs = {cur:$('cur'), ret:$('ret'), inv:$('inv'), mon:$('mon'), rate:$('
                 stage4Amt:$('stage4Amt'), stage5Amt:$('stage5Amt'),
                 stage1Dur:$('stage1Dur'), stage2Dur:$('stage2Dur'), stage3Dur:$('stage3Dur'), stage4Dur:$('stage4Dur')};
 
+// None of the four free-text number boxes can be trusted to hold a sane
+// number: `min`, `max` and `step` on an <input type=number> are validation
+// hints, not constraints — `.value` hands back whatever was typed, including
+// "25.5", "-500" and "500". So each is sanitized here, at the one place the
+// model reads from, rather than anywhere downstream.
+const MAX_AGE = 120;                                  // matches max= on the age boxes
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+
+// Ages are whole years: a fractional age ends the yearly series half a year
+// before `ret`, which detaches the chart's final dot from the end of its own
+// lines and stops the coast line short of the target.
+const readAge = el => Math.round(+el.value || 0);
+
+// Money is non-negative. A negative monthly saving ran the balance line below
+// the axis and reported a plan "short" by more than the target itself; an
+// empty box reads as 0, which is a real value the whole UI then shows
+// honestly (and normalize() writes the 0 back once the box is left).
+const readMoney = el => Math.max(0, +el.value || 0);
+
+// The ordering clamp (retire after current, plan beyond retirement) lives
+// HERE, in read(), instead of writing corrected values back into the input
+// elements. Two things follow: the model can never see an invalid pair, so
+// no frame is ever painted against one (the original reason a clamp had to
+// run before render at all), and the box being typed into is never rewritten
+// mid-keystroke — typing "70" into retirement age used to clamp the
+// intermediate "7" up to cur+1, giving 26 and then 260. The boxes are
+// reconciled with these values separately, by normalize().
+// The three ages are clamped in a chain, each one bounded below by its
+// predecessor and above by MAX_AGE, so the ordering rules and the upper bound
+// can never contradict each other: cur tops out two years short of MAX_AGE so
+// that ret, and then planAge, still have room above it.
 function read(){
-  const cur=+inputs.cur.value, ret=+inputs.ret.value, inv=+inputs.inv.value,
-        mon=+inputs.mon.value, rate=+inputs.rate.value;
+  const cur = clamp(readAge(inputs.cur), 0, MAX_AGE - 2);
+  const ret = clamp(readAge(inputs.ret), cur + 1, MAX_AGE - 1);
+  const planAge = clamp(readAge(inputs.planAge), ret + 1, MAX_AGE);
+  const inv = readMoney(inputs.inv), mon = readMoney(inputs.mon);
+  const rate=+inputs.rate.value;
   const net=+inputs.net.value, swr=+inputs.swr.value, wtax=+inputs.wtax.value;
-  const mode=inputs.mode.value, maintainDef=inputs.maintainDef.value, planAge=+inputs.planAge.value;
+  const mode=inputs.mode.value, maintainDef=inputs.maintainDef.value;
   const savingsMode = inputs.savingsMode.value;
   const stageCount = +inputs.stageCount.value;
   const stages = [];
@@ -843,6 +884,14 @@ function savingsDesc(p){
   return p.stages.slice(0, p.stageCount).map(s => euro(s.amt)+'/mo').join(' → ');
 }
 
+function setChips(groupId, value){
+  document.querySelectorAll('#'+groupId+' .chip').forEach(ch=>{
+    const on = ch.dataset.t === String(value);
+    ch.classList.toggle('on', on);
+    ch.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+
 function render(){
   const p = read(), c = compute(p);
 
@@ -941,49 +990,74 @@ function render(){
   }
 
   // chip active states
-  document.querySelectorAll('#retChips .chip').forEach(ch=>ch.classList.toggle('on', +ch.dataset.t===p.ret));
-  document.querySelectorAll('#rateChips .chip').forEach(ch=>ch.classList.toggle('on', +ch.dataset.t===p.rate));
-  document.querySelectorAll('#swrChips .chip').forEach(ch=>ch.classList.toggle('on', +ch.dataset.t===p.swr));
-  document.querySelectorAll('#modeChips .chip').forEach(ch=>ch.classList.toggle('on', ch.dataset.t===p.mode));
-  document.querySelectorAll('#maintainDefChips .chip').forEach(ch=>ch.classList.toggle('on', ch.dataset.t===p.maintainDef));
-  document.querySelectorAll('#savingsModeChips .chip').forEach(ch=>ch.classList.toggle('on', ch.dataset.t===p.savingsMode));
-  document.querySelectorAll('#stageCountChips .chip').forEach(ch=>ch.classList.toggle('on', +ch.dataset.t===p.stageCount));
+  // `.on` is the visible state; aria-pressed is the same fact for a screen
+  // reader, which otherwise hears seven groups of identical plain buttons.
+  // Comparing as strings covers both the numeric chips (ret/rate/swr/
+  // stageCount) and the string ones (mode/maintainDef/savingsMode) — every
+  // data-t is written exactly as its value serializes.
+  setChips('retChips', p.ret);
+  setChips('rateChips', p.rate);
+  setChips('swrChips', p.swr);
+  setChips('modeChips', p.mode);
+  setChips('maintainDefChips', p.maintainDef);
+  setChips('savingsModeChips', p.savingsMode);
+  setChips('stageCountChips', p.stageCount);
 
   drawChart(p, c);
 }
 
-// enforce retire > current, then draw. The clamp has to run *before* render,
-// or a frame paints against the invalid pair and never repaints after the fix.
-function clampAges(){
-  if(+inputs.ret.value <= +inputs.cur.value) inputs.ret.value = +inputs.cur.value + 1;
-  if(+inputs.planAge.value <= +inputs.ret.value) inputs.planAge.value = +inputs.ret.value + 1;
+// Reconcile the free-text boxes with the values read() actually used, so a
+// rounded, clamped or empty entry stops showing something the chart isn't
+// using — this is the only thing that ever fills a 0 into a box left blank.
+// `except` is the id currently being typed into — that one is left alone,
+// or the keystroke is overwritten. Called with no argument on `change`
+// (blur or Enter), when every box is safe to rewrite.
+function normalize(except){
+  const p = read();
+  ['cur','ret','planAge','inv','mon'].forEach(k=>{
+    if(k===except) return;
+    if(inputs[k].value !== String(p[k])) inputs[k].value = p[k];
+  });
 }
-function update(){ clampAges(); render(); }
+function update(){ render(); }            // read() clamps; nothing is written back
+function commit(){ normalize(); render(); }
 
-// wire inputs
-Object.values(inputs).forEach(el=>el.addEventListener('input', update));
+// wire inputs. The four free-text number boxes reconcile only the *other*
+// boxes while they're being typed in, and reconcile themselves on `change`.
+// Everything else is a slider, chip or hidden field, where there is no
+// partial entry to protect, so it reconciles immediately.
+const TYPED = new Set(['cur','ret','inv','mon']);
+Object.entries(inputs).forEach(([k,el])=>{
+  if(TYPED.has(k)){
+    el.addEventListener('input', ()=>{ normalize(k); render(); });
+    el.addEventListener('change', commit);
+  } else {
+    el.addEventListener('input', commit);
+  }
+});
 
 // cur/ret/inv/mon each have a paired range (drag) + number (exact/out-of-range
 // entry) input. The number input is the authoritative one (kept the original
 // id, wired above via `inputs`); the range is a secondary UI convenience that
 // writes into it on drag, and is synced back to it every render() so it stays
 // visually consistent regardless of what changed it (drag, typing, chips, or
-// clampAges()). The range's own min/max naturally clamp its displayed
-// position if the authoritative value is set beyond the slider's range.
+// the clamping in read()). The range's own min/max naturally clamp its
+// displayed position if the authoritative value is set beyond the slider's
+// range — a drag commits, so there is no partial entry to preserve here.
 ['cur','ret','inv','mon'].forEach(id=>{
-  $(id+'Range').addEventListener('input', ()=>{ inputs[id].value = $(id+'Range').value; update(); });
+  $(id+'Range').addEventListener('input', ()=>{ inputs[id].value = $(id+'Range').value; commit(); });
 });
 
 // chips
-document.querySelectorAll('#retChips .chip').forEach(ch=>ch.addEventListener('click',()=>{inputs.ret.value=ch.dataset.t; update();}));
-document.querySelectorAll('#rateChips .chip').forEach(ch=>ch.addEventListener('click',()=>{inputs.rate.value=ch.dataset.t; update();}));
-document.querySelectorAll('#swrChips .chip').forEach(ch=>ch.addEventListener('click',()=>{inputs.swr.value=ch.dataset.t; update();}));
-document.querySelectorAll('#modeChips .chip').forEach(ch=>ch.addEventListener('click',()=>{inputs.mode.value=ch.dataset.t; update();}));
-document.querySelectorAll('#maintainDefChips .chip').forEach(ch=>ch.addEventListener('click',()=>{inputs.maintainDef.value=ch.dataset.t; update();}));
-document.querySelectorAll('#savingsModeChips .chip').forEach(ch=>ch.addEventListener('click',()=>{inputs.savingsMode.value=ch.dataset.t; update();}));
-document.querySelectorAll('#stageCountChips .chip').forEach(ch=>ch.addEventListener('click',()=>{inputs.stageCount.value=ch.dataset.t; update();}));
+document.querySelectorAll('#retChips .chip').forEach(ch=>ch.addEventListener('click',()=>{inputs.ret.value=ch.dataset.t; commit();}));
+document.querySelectorAll('#rateChips .chip').forEach(ch=>ch.addEventListener('click',()=>{inputs.rate.value=ch.dataset.t; commit();}));
+document.querySelectorAll('#swrChips .chip').forEach(ch=>ch.addEventListener('click',()=>{inputs.swr.value=ch.dataset.t; commit();}));
+document.querySelectorAll('#modeChips .chip').forEach(ch=>ch.addEventListener('click',()=>{inputs.mode.value=ch.dataset.t; commit();}));
+document.querySelectorAll('#maintainDefChips .chip').forEach(ch=>ch.addEventListener('click',()=>{inputs.maintainDef.value=ch.dataset.t; commit();}));
+document.querySelectorAll('#savingsModeChips .chip').forEach(ch=>ch.addEventListener('click',()=>{inputs.savingsMode.value=ch.dataset.t; commit();}));
+document.querySelectorAll('#stageCountChips .chip').forEach(ch=>ch.addEventListener('click',()=>{inputs.stageCount.value=ch.dataset.t; commit();}));
 
-update();
+commit();
 
 // Chart hover — exact values on mouseover. Wired once; drawChart() re-emits
 // the hoverGuide/hoverBalDot/etc elements fresh on every render() (they'd
@@ -991,11 +1065,11 @@ update();
 // geometry/data this handler needs into `lastChart`. Snaps to the nearest
 // computed year rather than interpolating — a value between two yearly
 // points isn't something the model actually computed.
-$('chart').addEventListener('mousemove', evt=>{
+function showHover(clientX, clientY){
   if(!lastChart) return;
   const rect = $('chart').getBoundingClientRect();
   if(!rect.width) return;
-  const svgX = (evt.clientX - rect.left) * (640/rect.width);
+  const svgX = (clientX - rect.left) * (640/rect.width);
   const {X, Y, xMin, xMax, mL, pw, combined} = lastChart;
   let age = xMin + (svgX-mL)/pw*(xMax-xMin);
   age = Math.max(xMin, Math.min(xMax, age));
@@ -1012,16 +1086,41 @@ $('chart').addEventListener('mousemove', evt=>{
   $('hoverContribDot').setAttribute('cx', X(d.age)); $('hoverContribDot').setAttribute('cy', Y(d.contributed)); $('hoverContribDot').setAttribute('opacity','1');
 
   const tip = $('chartTip');
-  tip.style.left = (evt.clientX+14)+'px';
-  tip.style.top = (evt.clientY-12)+'px';
-  tip.style.display = 'block';
   tip.innerHTML = `age ${Math.round(d.age)}<br>balance ${euro(d.bal)}<br>contributed ${euro(d.contributed)}` +
     (showThr ? `<br>coast line ${euro(d.thr)}` : '');
-});
-$('chart').addEventListener('mouseleave', ()=>{
+  tip.style.display = 'block';
+
+  // Measure only after the content is in, then keep the bubble on screen:
+  // flip it to the left of the pointer when it would overrun the right edge
+  // (the common case on a phone, and on a wide window with the chart near
+  // the edge), and clamp on every side. The `.info` tooltips solve the same
+  // problem with placeTip(); this one is position:fixed off the pointer
+  // rather than centred on an icon, so it needs its own clamp.
+  const pad = 10, tw = tip.offsetWidth, th = tip.offsetHeight;
+  let left = clientX + 14;
+  if(left + tw > window.innerWidth - pad) left = clientX - 14 - tw;
+  tip.style.left = Math.max(pad, Math.min(left, window.innerWidth - tw - pad)) + 'px';
+  tip.style.top  = Math.max(pad, Math.min(clientY - 12, window.innerHeight - th - pad)) + 'px';
+}
+
+function hideHover(){
   ['hoverGuide','hoverBalDot','hoverThrDot','hoverContribDot'].forEach(id=>$(id).setAttribute('opacity','0'));
   $('chartTip').style.display = 'none';
-});
+}
+
+$('chart').addEventListener('mousemove', evt=>showHover(evt.clientX, evt.clientY));
+$('chart').addEventListener('mouseleave', hideHover);
+
+// Touch: the same readout on a phone, where there is no hover at all and the
+// chart was previously inert. Listeners are passive — scrolling is left
+// alone on purpose, since the chart is tall enough that swallowing a
+// vertical swipe over it would make the page awkward to read. The tooltip
+// just follows the finger, and its own clamp keeps it on screen.
+['touchstart','touchmove'].forEach(ev=>$('chart').addEventListener(ev, evt=>{
+  const t = evt.touches[0];
+  if(t) showHover(t.clientX, t.clientY);
+}, {passive:true}));
+['touchend','touchcancel'].forEach(ev=>$('chart').addEventListener(ev, hideHover));
 
 // keep a tooltip inside the viewport on narrow screens
 function placeTip(icon){

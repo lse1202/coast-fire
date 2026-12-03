@@ -43,9 +43,10 @@ any change to the maths or the chart.
 
 ## Publishing
 
-`docs/DEPLOY-github-pages.md` has the full walkthrough. Fill in the
-`[NAME]`, `[ANSCHRIFT]` and `[E-MAIL]` placeholders in `privacy.html` first —
-Art. 13 GDPR requires an identifiable controller.
+`docs/DEPLOY.md` has the full walkthrough, including how to keep the source
+private while the page stays public. Fill in the remaining `[ANSCHRIFT]`
+placeholder in `privacy.html` before publishing — Art. 13 GDPR requires an
+identifiable controller, and name plus email isn't a full address.
 
 ## Disclaimer
 

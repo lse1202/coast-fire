@@ -121,8 +121,17 @@ computed year** rather than interpolating — a value between two yearly
 points isn't something the model actually computed, so showing one would
 imply false precision.
 
+Pointer handling is split: `showHover(clientX, clientY)` does the work and
+`hideHover()` undoes it, so **touch reuses the same path as the mouse**
+(`touchstart`/`touchmove` → `showHover`, `touchend`/`touchcancel` →
+`hideHover`). Without that the chart was simply inert on a phone, which is
+where the readout is most wanted — there is no hover there to fall back on.
+The touch listeners are deliberately `{passive:true}`: scrolling a page whose
+chart is this tall would be miserable if a vertical swipe starting on it were
+swallowed, so the tooltip just follows the finger instead.
+
 The tooltip text itself lives in a plain HTML `<div id="chartTip">`
-(`position:fixed`, positioned from `evt.clientX/Y` directly), not inside the
+(`position:fixed`, positioned from the pointer coordinates), not inside the
 SVG — deliberately a **new** `.chart-tip` class rather than reusing the
 existing `.tip` tooltip style, because `.tip`'s visibility is CSS-gated to a
 `.info:hover`/`.info:focus`/`.info.open` ancestor selector a chart tooltip
@@ -131,6 +140,15 @@ Keeping tooltip text in HTML (not SVG `<text>`) also means
 `tools/check-labels.mjs`'s `<text>`-regex label sweep needs no changes for
 this feature at all — hover adds zero `<text>` nodes, and `scenario()` never
 dispatches mouse events regardless.
+
+The bubble sets its own text **before** measuring, then clamps: if
+`clientX + 14 + width` would overrun the right edge it flips to the left of
+the pointer, and it is clamped on all four sides with a 10px pad. This is the
+same class of problem `placeTip()` solves for the `.info` tooltips, but it
+needs its own solution — `.info` bubbles are centred on a fixed icon and
+nudged with a `--shift` variable, while this one is positioned off a moving
+pointer. Neither is testable in `tools/`: the DOM shim has no layout engine,
+so `offsetWidth` is undefined there and this path is browser-verified only.
 
 `tools/harness.mjs`'s `fakeEl` needed one new stub for this:
 `setAttribute(){}` — the hover handler calls it on every mousemove-equivalent
@@ -245,14 +263,34 @@ values. This is deliberate and matters if either is touched again:
   call across both test files needed **zero changes** — they already only
   care about an element with that id and a `value`, not its type.
 - Sync is one-directional and centralized: the range's `input` listener
-  writes into the number input then calls `update()`; every `render()` call
+  writes into the number input then calls `commit()`; every `render()` call
   unconditionally sets `rangeEl.value = p.X` (browser clamps the display if
   `p.X` is outside the range's bounds — harmless, the underlying value is
-  unaffected). Nothing ever writes the number input's value back to itself.
+  unaffected).
+- Two entry points, and the difference matters. `update()` is render-only and
+  is what the four free-text boxes (`cur`/`ret`/`inv`/`mon`) fire on `input`,
+  via `normalize(k)` — which reconciles every age box *except* the one being
+  typed into. `commit()` is `normalize()` + `render()`, reconciling all of
+  them, and is what sliders, chips and the boxes' own `change` (blur/Enter)
+  fire, since none of those can be mid-entry. A handler that writes to the
+  box the user is typing in reintroduces fixed bug 1 below.
 
 Current bounds: age slider 0–100 (number input 0–120), invested-today slider
 €0–10,000,000 step €10,000 (number input unbounded above), monthly-savings
 slider €0–50,000 step €100 (number input unbounded above).
+
+Those `min`/`max`/`step` attributes are **validation hints, not constraints** —
+`.value` returns whatever was typed, so `"25.5"`, `"-500"` and `"500"` all
+reach the model unless something stops them. `read()` is that something:
+`readAge()` rounds, `readMoney()` floors at zero, and the three ages are
+clamped in a chain, each bounded below by its predecessor and above by
+`MAX_AGE`. `cur` tops out at `MAX_AGE - 2` so that `ret` and then `planAge`
+still have room above it — otherwise the ordering rule and the ceiling
+contradict each other at the top of the range. Nothing downstream re-checks
+any of this; `read()` is the only gate.
+
+Unbounded above is still true for the two money boxes, deliberately (€50M
+invested is a legitimate thing to type). Only the lower bound is enforced.
 
 ---
 
@@ -296,21 +334,56 @@ Greek subset rather than the Latin one.
 
 Don't reintroduce these.
 
-1. **Clamp before render.** The age-clamping logic must run *before* `render()`.
-   It used to be wired as a separate listener registered after the render
-   listener, so dragging current age into retirement age painted a frame
-   against an invalid pair and never repainted. `update()` exists to enforce
-   the order — call it, not `render()`, from any input handler.
-2. **Crossover label collisions.** The "stop saving · age N" label walks a
+1. **Clamp inside `read()`, never by writing into the inputs.** The ordering
+   rules (retire after current, plan beyond retirement) are applied where the
+   model reads its values, so no frame can ever be painted against an invalid
+   pair. This replaces two successive bugs. The first: the clamp was a
+   separate listener registered *after* the render listener, so dragging
+   current age into retirement age painted an invalid frame and never
+   repainted. The fix for that wrote corrected values straight back into the
+   input elements before rendering — which caused the second: a number box
+   rewritten on every keystroke cannot be typed into. Typing "70" into
+   retirement age clamped the intermediate "7" up to cur+1, so the box went
+   26, then 260, and no retirement age below the current age's successor was
+   reachable by typing at all. Keep the clamp derived, not destructive.
+2. **Ages are rounded in `read()`.** `step="1"` on a number input is
+   validation-only — `.value` still hands back a typed `"25.5"`. A fractional
+   age ended the yearly series half a year before `ret`, so the chart's final
+   dot (drawn at `X(p.ret)`) detached from the end of its own polylines and
+   the coast line stopped short of the target line. `readAge()` rounds; the
+   boxes catch up via `normalize()`.
+3. **Money is floored at zero, ages are capped.** Same root cause as 2, three
+   more symptoms: a typed `-500`/mo drove the balance line below the axis and
+   reported a plan "short" by more than the whole target; a negative current
+   age put the crossover at "age -8"; and `max="120"` being advisory meant a
+   typed `500` produced a retirement plan for age 501. `readMoney()` and the
+   clamp chain handle all three. An **empty** box still reads as 0 — that is
+   a real value, shown honestly by every live readout — and `normalize()`
+   writes the 0 into the box once it is left, so box and model never disagree
+   after a commit.
+4. **Crossover label collisions.** The "stop saving · age N" label walks a
    ladder of candidate offsets and picks the first that stays inside the plot
    and clears the target and final-balance labels by 14px. Swept over ~139k
    slider combinations with zero collisions; `tools/check-labels.mjs` re-runs
    that sweep.
-3. **Firefox range thumb** was 14px against Chrome's 18px, and Firefox drew its
+5. **Firefox range thumb** was 14px against Chrome's 18px, and Firefox drew its
    default bordered track. Both are now explicitly styled.
-4. **Tooltip overflow.** Tooltips are centred on an icon that can sit near the
-   panel edge, so `placeTip()` measures and sets a `--shift` variable to keep
-   the bubble inside the viewport, with the arrow staying on the icon.
+6. **Tooltip overflow, twice.** The `.info` tooltips are centred on an icon
+   that can sit near the panel edge, so `placeTip()` measures and sets a
+   `--shift` variable to keep the bubble inside the viewport, with the arrow
+   staying on the icon. The chart tooltip had the same bug and did not
+   inherit the fix, because it tracks a pointer rather than an icon: at 375px
+   wide it ran ~120px off the right edge. It now flips and clamps itself (see
+   "Chart hover").
+7. **Controls with no accessible name.** Every `<label>` was bare — no `for`,
+   not wrapping — so all 22 sliders and number boxes were anonymous to a
+   screen reader and clicking a label focused nothing. Labels now point at
+   their slider; the paired number boxes carry their own `aria-label` (two
+   controls, one visible label); the four chip groups backed by a hidden
+   input are named with `aria-labelledby`, since a `<label for>` cannot
+   address a hidden input; and chips expose `aria-pressed` alongside the
+   `.on` class, which `setChips()` keeps in step. `tools/check-model.mjs`
+   asserts all of this against the markup.
 
 ---
 
@@ -320,7 +393,9 @@ There is no test framework. There are two Node scripts under `tools/`, both
 run with plain `node`, no install:
 
 ```
-node tools/check-model.mjs     # re-derives the regression anchors, sweeps edge cases for NaN/Infinity
+node tools/check-model.mjs     # re-derives the regression anchors, sweeps edge cases for NaN/Infinity,
+                               # checks input sanitizing (rounding, clamps, non-destructive write-back)
+                               # and the markup contract (accessible names, chip state, link previews)
 node tools/check-labels.mjs    # 4 sweeps (~300k scenarios total: maintain, perpetuity, deplete, staged) for chart label collisions, ~2min
 ```
 
@@ -381,15 +456,31 @@ Per the no-persistence hard constraint above, it uses no
 sessionStorage/localStorage, so it re-prompts on every reload. Current
 password: `glacier-amber-10`.
 
+`og:url` and `rel=canonical` name the live GitHub Pages address, so **both
+have to change if the site moves** (`docs/DEPLOY.md` covers the move). There
+is no preview image in the repo, so `og:image` stays commented out rather
+than pointing at a 404 and `twitter:card` is `summary`, not
+`summary_large_image` — the large card renders badly with nothing to put in
+it. Add a ~1200x630 PNG beside `index.html` and the two go back together;
+`check-model.mjs` asserts they stay consistent.
+
 `privacy.html`'s `[NAME]` and `[E-MAIL]` are filled in (Linda Sagnier /
 linda.sagnier@gmail.com). `[ANSCHRIFT]` (postal address) is still a
 placeholder — Art. 13 GDPR requires a full address for an identifiable
 controller, not just name + email. A P.O. box or c/o address works fine if a
 home address isn't wanted public.
 
-`docs/DEPLOY-github-pages.md` has the original manual (no-terminal)
-walkthrough — superseded in practice by `git push` now that the repo exists,
-but still useful if this ever needs to be re-deployed from scratch by hand.
+`docs/DEPLOY.md` covers hosting, including the private-repo question: on a
+free GitHub account Pages only publishes from a **public** repo, so making
+this repo private would take the live site down. The arrangement that gives
+private source *and* a public page is a private repo built by Vercel or
+Netlify. That file also covers what to change in `privacy.html` if the host
+stops being GitHub — the notice names the company receiving visitors' IPs, so
+it has to match reality.
+
+(It replaced `docs/DEPLOY-github-pages.md`, which assumed a public repo and
+GitHub Pages throughout. The manual no-terminal upload path is still in there
+as step 2, for re-deploying from scratch by hand.)
 
 ---
 
