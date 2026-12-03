@@ -13,9 +13,9 @@ const { p, c } = scenario(DEFAULTS);
 const anchors = [
   ['independence target', Math.round(p.tgt), 1196013],
   ['coast number today', Math.round(c.coastNow), 169889],
-  ['balance at retirement', Math.round(c.finalBal), 1519997],
-  ['crossover age (×10)', Math.round(c.cross * 10), 475],
-  ['required monthly', Math.round(c.reqMonthly), 777],
+  ['balance at retirement', Math.round(c.finalBal), 1552924],
+  ['crossover age (×10)', Math.round(c.cross * 10), 466],
+  ['required monthly', Math.round(c.reqMonthly), 759],
 ];
 for (const [name, got, want] of anchors) {
   ok = report(name, got === want, `got ${fmt(got)}, expected ${fmt(want)}`) && ok;
@@ -78,15 +78,15 @@ console.log('\nInvariants');
 console.log('\nMaintain vs deplete mode');
 {
   const perp = scenario({ ...DEFAULTS, maintainDef: 'perpetuity' });
-  ok = report('perpetuity target', Math.round(perp.p.tgt) === 837209,
-    `got ${fmt(perp.p.tgt)}, expected ${fmt(837209)}`) && ok;
+  ok = report('perpetuity target', Math.round(perp.p.tgt) === 859715,
+    `got ${fmt(perp.p.tgt)}, expected ${fmt(859715)}`) && ok;
 
   const dep = scenario({ ...DEFAULTS, mode: 'deplete', planAge: 90 });
-  ok = report('deplete target', Math.round(dep.p.tgt) === 589979,
-    `got ${fmt(dep.p.tgt)}, expected ${fmt(589979)}`) && ok;
-  ok = report('deplete coast number', Math.round(dep.c.coastNow) === 83804,
-    `got ${fmt(dep.c.coastNow)}, expected ${fmt(83804)}`) && ok;
-  ok = report('deplete required monthly', Math.round(dep.c.reqMonthly) === 358,
+  ok = report('deplete target', Math.round(dep.p.tgt) === 605839,
+    `got ${fmt(dep.p.tgt)}, expected ${fmt(605839)}`) && ok;
+  ok = report('deplete coast number', Math.round(dep.c.coastNow) === 86057,
+    `got ${fmt(dep.c.coastNow)}, expected ${fmt(86057)}`) && ok;
+  ok = report('deplete required monthly', Math.round(dep.c.reqMonthly) === 361,
     `got ${fmt(dep.c.reqMonthly)}, expected ${fmt(358)}`) && ok;
 
   const maint = scenario(DEFAULTS);
@@ -100,7 +100,7 @@ console.log('\nMaintain vs deplete mode');
   const { p, c } = dep;
   const n = p.planAge - p.ret;
   let bal = p.tgt;
-  for (let i = 0; i < n; i++) bal = bal * (1 + c.r) - p.gross;
+  for (let i = 0; i < n; i++) bal = bal * (1 + c.r) - p.grossEff;  // monthly spending, in advance
   ok = report('deplete target drains to ~0 at plan-until age', Math.abs(bal) < 0.01, `residual ${bal.toExponential(2)}`) && ok;
 
   const depLow = scenario({ ...DEFAULTS, mode: 'deplete', planAge: 90, mon: 100 });
@@ -174,12 +174,12 @@ console.log('\nStaged savings mode');
     stage1Amt: 500, stage1Dur: 10, stage2Amt: 1500, stage2Dur: 15, stage3Amt: 3000 });
   ok = report('staged target unaffected (matches flat-mode anchor)', Math.round(anchor.p.tgt) === 1196013,
     `got ${fmt(anchor.p.tgt)}`) && ok;
-  ok = report('staged required monthly unaffected (matches flat-mode anchor)', Math.round(anchor.c.reqMonthly) === 777,
+  ok = report('staged required monthly unaffected (matches flat-mode anchor)', Math.round(anchor.c.reqMonthly) === 759,
     `got ${fmt(anchor.c.reqMonthly)}`) && ok;
-  ok = report('staged balance at retirement', Math.round(anchor.c.finalBal) === 1980879,
-    `got ${fmt(anchor.c.finalBal)}, expected ${fmt(1980879)}`) && ok;
-  ok = report('staged crossover age (×100)', Math.round(anchor.c.cross * 100) === 4978,
-    `got ${Math.round(anchor.c.cross * 100)}, expected 4978`) && ok;
+  ok = report('staged balance at retirement', Math.round(anchor.c.finalBal) === 2024275,
+    `got ${fmt(anchor.c.finalBal)}, expected ${fmt(2024275)}`) && ok;
+  ok = report('staged crossover age (×100)', Math.round(anchor.c.cross * 100) === 4911,
+    `got ${Math.round(anchor.c.cross * 100)}, expected 4911`) && ok;
 }
 
 console.log('\nStaged savings edge cases — every figure must be finite');
@@ -348,6 +348,122 @@ console.log('\nMarkup contract (accessible names, chip state, link previews)');
   ok = report('twitter:card matches whether an og:image exists',
     !!card && (hasImage ? card[1] === 'summary_large_image' : card[1] === 'summary'),
     `card=${card && card[1]}, image=${hasImage}`) && ok;
+}
+
+// The derived-target caption and the legend both describe what the model did.
+// Both used to be written for maintain/SWR mode only and stayed that way in
+// the other two, describing a formula that produced a different number from
+// the one shown beside them.
+console.log('\nCaption and legend track the active mode');
+{
+  // scenario() hands back the SAME element objects every call, so the text has
+  // to be snapshotted per run — reading .els afterwards shows the last mode only.
+  const snap = (inp) => {
+    const { p, c, els } = scenario(inp);
+    return { p, c,
+      calc: els.derivedCalc.textContent,
+      warn: els.derivedWarn.textContent,
+      legendBal: els.legendBal.textContent,
+      legendTgt: els.legendTgt.textContent,
+      implied: (p.gross / p.tgt) * 100 };
+  };
+
+  const swr = snap(DEFAULTS);
+  ok = report('SWR caption divides by the withdrawal rate', swr.calc.includes('\u00f7 3.5%')) && ok;
+  ok = report('SWR mode implies exactly the rate on the slider',
+    Math.abs(swr.implied - swr.p.swr) < 1e-9, `${swr.implied.toFixed(3)}%`) && ok;
+  ok = report('...so no over-draw note is shown', swr.warn === '', `note: "${swr.warn}"`) && ok;
+
+  const perp = snap({ ...DEFAULTS, maintainDef: 'perpetuity' });
+  ok = report('perpetuity caption names the real return, not the SWR',
+    perp.calc.includes('real return') && !perp.calc.includes('\u00f7 3.5%')) && ok;
+  // The cash you draw is below r, because spending monthly in advance means
+  // the portfolio never earns a full year on the money: implied = r/drawFactor.
+  ok = report('perpetuity implied cash rate = r / drawFactor',
+    Math.abs(perp.implied - perp.p.rate/perp.p.drawFactor) < 1e-9,
+    `${perp.implied.toFixed(3)}% vs r=${perp.p.rate}%`) && ok;
+  ok = report('perpetuity note explains the missing margin',
+    perp.warn.includes('perpetuity spends the entire real return')) && ok;
+
+  const dep = snap({ ...DEFAULTS, mode: 'deplete', planAge: 95 });
+  ok = report('deplete caption names the horizon, not a division',
+    dep.calc.includes('for 30 years') && !dep.calc.includes('\u00f7'), dep.calc) && ok;
+  ok = report('deplete implied rate is well above the SWR slider',
+    dep.implied > dep.p.swr * 1.5, `${dep.implied.toFixed(2)}% vs ${dep.p.swr}%`) && ok;
+  ok = report('deplete shows the over-draw note',
+    dep.warn.includes(`${dep.implied.toFixed(1)}%`) && dep.warn.includes('above the 3.5%'),
+    dep.warn.slice(0, 60)) && ok;
+
+  // the implied rate must invert back to whatever target the mode produced
+  for (const [name, sc] of [['SWR', swr], ['perpetuity', perp], ['deplete', dep]]) {
+    ok = report(`${name}: implied rate inverts back to the target`,
+      Math.abs(sc.p.gross / (sc.implied / 100) - sc.p.tgt) < 1e-6) && ok;
+  }
+
+  ok = report('legend renames the balance line in deplete mode',
+    dep.legendBal.includes('drawing down') && swr.legendBal === 'Balance if you keep saving',
+    `deplete: "${dep.legendBal}"`) && ok;
+  ok = report('legend qualifies the target line in deplete mode',
+    dep.legendTgt === 'Target at retirement' && swr.legendTgt === 'Target') && ok;
+}
+
+// Intra-year timing. The series steps a year at a time but money moves
+// monthly, so contributions and withdrawals are scaled by two factors. These
+// are meant to be EXACT, not approximations — the check is a month-by-month
+// simulation, which is the only thing that can tell the difference.
+console.log('\nMonthly timing is exact, not approximated');
+{
+  for (const inp of [
+    { ...DEFAULTS },
+    { ...DEFAULTS, rate: 2 },
+    { ...DEFAULTS, rate: 8, cur: 30, ret: 55, inv: 50000, mon: 2000 },
+  ]) {
+    const { p, c } = scenario(inp);
+    const r = p.rate/100, m = Math.pow(1+r,1/12)-1, N = p.ret-p.cur;
+    const tag = `r=${p.rate}%`;
+
+    ok = report(`${tag}: (1+m)^12 === 1+r`, Math.abs(Math.pow(1+m,12)-(1+r)) < 1e-12) && ok;
+
+    // contribute at the end of each month for the whole accumulation span
+    let b = p.inv;
+    for (let i=0;i<N*12;i++) b = b*(1+m) + p.mon;
+    ok = report(`${tag}: balance matches monthly investing`,
+      Math.abs(c.finalBal - b) < 1e-6*b, `${fmt(c.finalBal)} vs ${fmt(b)}`) && ok;
+
+    // the required monthly must land on the target under that same simulation
+    if (c.reqMonthly > 0) {
+      let q = p.inv;
+      for (let i=0;i<N*12;i++) q = q*(1+m) + c.reqMonthly;
+      ok = report(`${tag}: reqMonthly lands on the target`,
+        Math.abs(q - p.tgt) < 1e-6*p.tgt) && ok;
+    }
+
+    // spend gross/12 at the START of each month: the target must hit zero
+    const dep = scenario({ ...inp, mode:'deplete', planAge: Math.min(105, p.ret+30) });
+    const n = dep.p.planAge - dep.p.ret;
+    let t = dep.p.tgt;
+    for (let i=0;i<n*12;i++) t = (t - dep.p.gross/12)*(1+m);
+    ok = report(`${tag}: deplete target drains to zero, month by month`,
+      Math.abs(t) < 1e-6*dep.p.tgt, `residual ${t.toExponential(2)}`) && ok;
+
+    // a perpetuity must hold its balance indefinitely under monthly spending
+    const per = scenario({ ...inp, maintainDef:'perpetuity' });
+    let v = per.p.tgt;
+    for (let i=0;i<12*50;i++) v = (v - per.p.gross/12)*(1+m);
+    ok = report(`${tag}: perpetuity holds its balance for 50 years`,
+      Math.abs(v - per.p.tgt) < 1e-6*per.p.tgt, `${fmt(v)} vs ${fmt(per.p.tgt)}`) && ok;
+  }
+
+  // the SWR target is a definition, not a cash-flow simulation: it must NOT
+  // pick up the timing adjustment, or it stops meaning "x% of the pot".
+  const swr = scenario(DEFAULTS);
+  ok = report('SWR target stays gross/SWR, unscaled',
+    Math.abs(swr.p.tgt - swr.p.gross/(swr.p.swr/100)) < 1e-9) && ok;
+  ok = report('...while the drawdown modes do pick it up',
+    swr.p.grossEff > swr.p.gross && Math.abs(swr.p.grossEff/swr.p.gross - swr.p.drawFactor) < 1e-12,
+    `drawFactor ${swr.p.drawFactor.toFixed(6)}`) && ok;
+  ok = report('contributed line is principal only, never scaled',
+    Math.abs(swr.c.series.at(-1).contributed - (swr.p.inv + swr.p.mon*12*swr.c.years)) < 1e-9) && ok;
 }
 
 console.log(ok ? '\nAll model checks passed.\n' : '\nMODEL CHECKS FAILED.\n');

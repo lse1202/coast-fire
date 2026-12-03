@@ -20,6 +20,48 @@ gross       = annualNet / (1 − taxRate)      # gross up for German withdrawal 
 coastNumber = target / (1 + r)^years         # target discounted to today
 ```
 
+### Intra-year timing
+
+Money moves monthly; the series steps a year at a time. Rather than carry a
+480-point monthly series for no visible gain, two **exact** factors fold the
+timing into the yearly step. `m` is the monthly rate equivalent to `r`, so
+`(1+m)^12 = 1+r` exactly:
+
+```
+m             = (1+r)^(1/12) − 1
+contribFactor = r / (12m)            # = ((1+m)^12 − 1)/m ÷ 12   → +2.27% at r=5%
+drawFactor    = (1+m)·r / (12m)      # same, one month in advance → +2.69% at r=5%
+grossEff      = gross · drawFactor
+```
+
+`contribFactor` is the year-end value of twelve monthly contributions per unit
+of their annual total — a year's saving earns roughly half a year of growth,
+which booking it as a single year-end lump threw away. `drawFactor` is the
+year-end cost of twelve monthly withdrawals taken **in advance**, which is how
+people actually spend: the portfolio must carry that money rather than earn on
+it. These are closed forms of the monthly sums, not approximations, and
+`check-model.mjs` proves it by simulating every month at r = 2%, 5% and 8%.
+
+Where each applies:
+
+| Quantity | Factor | Why |
+|---|---|---|
+| accumulation step | `annual · contribFactor` | contributions arrive through the year |
+| `reqMonthly` | solved as `(target − grownStart)·m / ((1+r)^N − 1)` | must match the path above, or "save this much" misses |
+| deplete target, perpetuity target, drawdown step | `grossEff` | all three are cash-flow statements about spending |
+| **SWR target** | **none** | see below |
+| `contributed` line | **none** | it is principal paid in, which does not compound |
+
+The SWR target stays `gross / SWR`, deliberately. A safe withdrawal rate is
+*defined* as a percentage of the balance at retirement — Bengen's 4% and every
+study since measure the first year's cash against the starting pot — so it is
+a convention, not a cash-flow simulation, and scaling it would describe
+something other than the rate the slider names. The consequence is visible and
+intended: in SWR mode the implied first-year draw is exactly the slider, while
+in perpetuity mode it comes out *below* the real return (4.87% at r = 5%),
+because spending monthly in advance means the portfolio never earns a full
+year on that money.
+
 `target` has three formulas, selected by the "at retirement, the portfolio
 should" mode toggle plus the "how forever is defined" sub-choice (only shown
 in maintain mode):
@@ -39,7 +81,7 @@ copy differ in deplete mode (see "Deplete-mode drawdown" below).
 Balance path, one step per year:
 
 ```
-bal = bal · (1 + r) + annualContribution
+bal = bal · (1 + r) + annualContribution · contribFactor
 ```
 
 `annualContribution` is either a constant (`mon · 12`, flat mode, the
@@ -71,12 +113,40 @@ annFactor  = ((1+r)^years − 1) / r
 reqMonthly = ((target − grownStart) / annFactor) / 12     # 0 if grownStart ≥ target
 ```
 
+### Implied withdrawal rate
+
+Every target, whichever formula produced it, implies a first-year withdrawal
+rate of `gross / target`. That identity is worth keeping in mind because it
+makes the three modes directly comparable:
+
+| Mode | Target | Implied first-year draw |
+|---|---|---|
+| SWR-based | `gross / SWR` | exactly the SWR slider |
+| True perpetuity | `gross / r` | exactly the real return |
+| Deplete to age N | `gross·(1−(1+r)^−n)/r` | rises as the horizon shortens |
+
+On the shipped defaults, deplete-to-95 (a 30-year drawdown) implies **6.5%**
+and deplete-to-75 implies **13%**, against the 3.5% on the SWR slider. That is
+not a bug — a plan that deliberately ends at zero can draw harder than one that
+must last forever — but it is a much more aggressive assumption than the
+default mode, and nothing on screen used to say so. `render()` therefore shows
+a note under the target whenever the implied rate exceeds the SWR the user set.
+It compares against *their own* setting rather than any outside figure, so it
+reports an internal inconsistency instead of asserting what is safe.
+
+Worth knowing if this is revisited: forward-looking withdrawal-rate research
+(Morningstar's *State of Retirement Income 2025*: 3.9% over 30 years, 3.5%
+over 35; Anarkulova, Cederburg, O'Doherty & Sias, *JPEF* 24(3), 2025, lower
+still on international data) sits far below what deplete mode implies over a
+long horizon. The model is a deterministic annuity calculation and makes no
+claim otherwise, but the gap is the reason the note exists.
+
 ### Deplete-mode drawdown
 
 In deplete mode, `compute()` appends a `drawdown` array (ages retirement→plan-until)
 that tracks the **actual** projected balance — starting from `finalBal`, the
 real result of the accumulation phase — not an idealized annuity. Each year:
-`bal = bal·(1+r) − gross`. This can run out before the plan-until age (a
+`bal = bal·(1+r) − grossEff`. This can run out before the plan-until age (a
 `runOutAge` is interpolated, same style as `cross`), land on money left over,
 or — if the real return exceeds what the withdrawal draws down — keep
 *growing* through "drawdown" (the chart's `yMax` must account for this: it's
@@ -180,19 +250,22 @@ real, €3,000/month net wanted, 3.5% SWR, 14% tax, maintain/SWR-based mode:
 |---|---|
 | Independence target | €1,196,013 |
 | Coast number today | €169,889 |
-| Balance at 65 | €1,519,997 |
-| Crossover age | 47.5 |
-| Required monthly | €777 (displayed €780, rounded up to nearest 10) |
+| Balance at 65 | €1,552,924 |
+| Crossover age | 46.59 |
+| Required monthly | €759 (displayed €760, rounded up to nearest 10) |
 
 Same defaults, other modes:
 
 | Quantity | Value |
 |---|---|
-| Independence target, true perpetuity | €837,209 |
-| Independence target, deplete to age 90 | €589,979 |
-| Coast number today, deplete to age 90 | €83,804 |
-| Required monthly, deplete to age 90 | €358 |
-| Balance at 65, deplete to age 90 | €1,519,997 (unchanged — confirms the accumulation phase is decoupled from mode) |
+| Independence target, true perpetuity | €859,715 |
+| Independence target, deplete to age 90 | €605,839 |
+| Coast number today, deplete to age 90 | €86,057 |
+| Required monthly, deplete to age 90 | €361 |
+| Balance at 65, deplete to age 90 | €1,552,924 (unchanged — confirms the accumulation phase is decoupled from mode) |
+
+Implied first-year withdrawal rate (`gross / target`) on those same defaults:
+**3.50%** SWR, **4.87%** perpetuity, **6.91%** deplete-to-90.
 
 Staged savings — same defaults, `stageCount:3, stage1: €500/10yr, stage2:
 €1,500/15yr, stage3: €3,000` (final, covers the remaining 15 years):
@@ -200,15 +273,15 @@ Staged savings — same defaults, `stageCount:3, stage1: €500/10yr, stage2:
 | Quantity | Value |
 |---|---|
 | Independence target | €1,196,013 (unchanged — target formulas never read `stages`) |
-| Required monthly | €777 (unchanged — a flat-rate concept regardless of mode) |
-| Balance at 65 | €1,980,879 |
-| Crossover age | 49.78 |
+| Required monthly | €759 (unchanged — a flat-rate concept regardless of mode) |
+| Balance at 65 | €2,024,275 |
+| Crossover age | 49.11 |
 
 Contributed line — shipped defaults (flat mode), age 25→65, €1,000/mo:
 
 | Quantity | Value |
 |---|---|
-| Contributed at 65 | €490,000 (= €10,000 invested + €1,000×12×40 years — no compounding, exact) |
+| Contributed at 65 | €490,000 (= €10,000 invested + €1,000×12×40 years — no compounding, exact; unaffected by `contribFactor`, which scales growth, not principal) |
 
 The strongest check isn't a captured anchor at all: a uniform staged plan
 (every stage the same amount, durations summing to ≥ years-to-retirement)
@@ -368,14 +441,37 @@ Don't reintroduce these.
    that sweep.
 5. **Firefox range thumb** was 14px against Chrome's 18px, and Firefox drew its
    default bordered track. Both are now explicitly styled.
-6. **Tooltip overflow, twice.** The `.info` tooltips are centred on an icon
+6. **Everything booked at the year end.** Contributions were added as a
+   single lump at each year end and withdrawals taken at each year end, so a
+   year's saving earned nothing and a year's spending earned a full year. Both
+   lean the same way — optimistic — and together they moved the shipped
+   defaults by €32,927 on the balance at 65 and €15,860 on the deplete-to-90
+   target. Replaced with the two exact factors above. **This moved almost every
+   regression anchor**; the SWR target, the coast number and the contributed
+   line are the ones that did not, each for a reason worth preserving.
+7. **Captions that described the wrong formula.** The derived-target box
+   always read "net/yr → gross withdrawn ÷ SWR%", in all three modes. In
+   deplete and perpetuity mode that division does not produce the number
+   printed directly above it — on the defaults it describes €1,196,000 while
+   the box shows €643,000. The caption is now written per mode, and the
+   over-draw note is **cleared** rather than merely hidden when it does not
+   apply, so the DOM never carries a stale sentence that only a CSS class is
+   keeping off screen.
+8. **One legend entry for two different lines.** In deplete mode the green
+   line is the accumulation path up to retirement and the drawdown after it,
+   but the legend called the whole thing "Balance if you keep saving" — you
+   are not saving during the drawdown. It now reads "Balance — saving, then
+   drawing down" in deplete mode, and the target entry becomes "Target at
+   retirement", since the target is a requirement at a point in time rather
+   than a floor the drawdown maintains.
+9. **Tooltip overflow, twice.** The `.info` tooltips are centred on an icon
    that can sit near the panel edge, so `placeTip()` measures and sets a
    `--shift` variable to keep the bubble inside the viewport, with the arrow
    staying on the icon. The chart tooltip had the same bug and did not
    inherit the fix, because it tracks a pointer rather than an icon: at 375px
    wide it ran ~120px off the right edge. It now flips and clamps itself (see
    "Chart hover").
-7. **Controls with no accessible name.** Every `<label>` was bare — no `for`,
+10. **Controls with no accessible name.** Every `<label>` was bare — no `for`,
    not wrapping — so all 22 sliders and number boxes were anonymous to a
    screen reader and clicking a label focused nothing. Labels now point at
    their slider; the paired number boxes carry their own `aria-label` (two
@@ -395,7 +491,9 @@ run with plain `node`, no install:
 ```
 node tools/check-model.mjs     # re-derives the regression anchors, sweeps edge cases for NaN/Infinity,
                                # checks input sanitizing (rounding, clamps, non-destructive write-back)
-                               # and the markup contract (accessible names, chip state, link previews)
+                               # the markup contract (accessible names, chip state, link previews)
+                               # that captions/legend track the active mode, and that the
+                               # monthly timing factors are exact (month-by-month simulation)
 node tools/check-labels.mjs    # 4 sweeps (~300k scenarios total: maintain, perpetuity, deplete, staged) for chart label collisions, ~2min
 ```
 

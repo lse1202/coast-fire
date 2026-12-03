@@ -203,6 +203,7 @@ input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 3px var(-
 .derived-label{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--brass-soft);margin-bottom:4px}
 .derived-num{font-family:'Fraunces',serif;font-size:28px;font-weight:500;letter-spacing:-.01em;line-height:1}
 .derived-calc{font-size:12px;color:#B7BCC7;margin-top:8px;font-variant-numeric:tabular-nums}
+.derived-warn{font-size:12px;color:var(--brass-soft);margin-top:7px;padding-top:7px;border-top:1px solid rgba(166,124,61,.28);font-variant-numeric:tabular-nums}
 
 .chips{display:flex;gap:6px;margin-top:9px}
 .chip{
@@ -476,6 +477,7 @@ svg text{font-family:'Inter',sans-serif}
         <div class="derived-label">Independence target</div>
         <div class="derived-num" id="derivedTgt">&euro;1,196,000</div>
         <div class="derived-calc" id="derivedCalc"></div>
+        <div class="derived-warn hidden" id="derivedWarn"></div>
       </div>
     </div>
   </div>
@@ -484,10 +486,10 @@ svg text{font-family:'Inter',sans-serif}
     <svg id="chart" viewBox="0 0 640 380" width="100%" role="img" aria-label="Projection chart"></svg>
     <div class="chart-tip" id="chartTip"></div>
     <div class="legend">
-      <span><i class="swatch sw-green"></i> Balance if you keep saving</span>
+      <span><i class="swatch sw-green"></i> <span id="legendBal">Balance if you keep saving</span></span>
       <span><i class="swatch sw-brass"></i> Coast line (stop-here threshold)</span>
       <span><i class="swatch sw-contrib"></i> Contributed (no growth)</span>
-      <span><i class="swatch sw-target"></i> Target</span>
+      <span><i class="swatch sw-target"></i> <span id="legendTgt">Target</span></span>
     </div>
   </div>
 
@@ -578,6 +580,9 @@ svg text{font-family:'Inter',sans-serif}
 const $ = id => document.getElementById(id);
 const euro = n => new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(Math.round(n));
 const euroK = n => new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(Math.round(n/1000)*1000);
+// 5 -> "5.0", 3.5 -> "3.5", 3.25 -> "3.25": trailing zero trimmed, but not
+// the first decimal, so a rate never renders as a bare integer.
+const pct = n => n.toFixed(2).replace(/0$/,'').replace(/\.$/,'');
 
 // Set at the end of every drawChart() call; read by the hover mousemove
 // handler wired once near the bottom of this script.
@@ -639,16 +644,43 @@ function read(){
   const annualNet = net*12;
   const gross = annualNet/(1 - wtax/100);   // gross up for German capital-gains tax
   const r = rate/100;
+
+  // Money moves monthly, not in one lump at each year end. The series is still
+  // stepped a year at a time — a monthly series would be 480 points for no
+  // visible gain — so the timing is folded into two factors instead, each
+  // exact rather than an approximation. `m` is the monthly rate equivalent to
+  // r, i.e. (1+m)^12 = 1+r exactly.
+  //
+  //   contribFactor  year-end value of 12 monthly contributions, per unit of
+  //                  their annual total: ((1+m)^12 − 1)/m ÷ 12 = r/(12m).
+  //                  +2.27% at r=5% — a year's saving earns about half a
+  //                  year's growth, which booking it at year end threw away.
+  //
+  //   drawFactor     year-end cost of 12 monthly withdrawals taken IN ADVANCE,
+  //                  per unit of their annual total: (1+m)·r/(12m). +2.69% at
+  //                  r=5%. Retirees spend at the start of each month, so the
+  //                  portfolio must carry that money rather than earn on it.
+  const m = Math.pow(1+r, 1/12) - 1;
+  const contribFactor = r/(12*m);
+  const drawFactor = (1+m)*r/(12*m);
+  const grossEff = gross*drawFactor;        // what a year of monthly spending really costs
+
   let tgt;
   if(mode==='deplete'){
     const n = Math.max(1, planAge - ret);          // years from retirement to plan-until age
-    tgt = gross*(1 - Math.pow(1+r,-n))/r;          // annuity-PV of the drawdown
+    tgt = grossEff*(1 - Math.pow(1+r,-n))/r;       // annuity-PV of the drawdown
   } else if(maintainDef==='perpetuity'){
-    tgt = gross/r;                                 // true perpetuity at the real return
+    tgt = grossEff/r;                              // true perpetuity at the real return
   } else {
-    tgt = gross/(swr/100);                         // SWR-based (recommended) — target = grossed-up spend / safe withdrawal rate
+    // SWR is deliberately NOT scaled. A safe withdrawal rate is defined as a
+    // percentage of the balance at retirement — Bengen's 4% and every study
+    // since measure the first year's cash against the starting pot — so
+    // target = gross/SWR is the definition, not a cash-flow simulation, and
+    // adjusting it for intra-year timing would describe something other than
+    // the rate the slider names.
+    tgt = gross/(swr/100);
   }
-  return { cur, ret, inv, mon, rate, net, swr, wtax, annualNet, gross, tgt, mode, maintainDef, planAge, savingsMode, stageCount, stages };
+  return { cur, ret, inv, mon, rate, net, swr, wtax, annualNet, gross, grossEff, m, contribFactor, drawFactor, tgt, mode, maintainDef, planAge, savingsMode, stageCount, stages };
 }
 
 function compute(p){
@@ -682,8 +714,8 @@ function compute(p){
     series.push({age, bal, thr, contributed});
     if(y<years){
       const annual = annualAt(y);
-      contributed += annual;
-      bal = bal*(1+r) + annual;
+      contributed += annual;                       // principal paid in, never scaled
+      bal = bal*(1+r) + annual*p.contribFactor;    // ...but it earns part of the year
     }
   }
   const finalBal = series[series.length-1].bal;
@@ -704,11 +736,12 @@ function compute(p){
     }
   }
 
-  // required monthly to exactly hit target contributing every year
+  // Required monthly saving to land exactly on the target. Solved against the
+  // same monthly timing the balance path uses, or "save this much" would miss:
+  // FV of `mon` paid monthly for N years = mon·((1+r)^N − 1)/m.
   const grownStart = p.inv*Math.pow(1+r, years);
-  const annFactor = (Math.pow(1+r,years)-1)/r;
   let reqMonthly = 0;
-  if(grownStart < p.tgt) reqMonthly = ((p.tgt-grownStart)/annFactor)/12;
+  if(grownStart < p.tgt) reqMonthly = (p.tgt-grownStart)*p.m/(Math.pow(1+r,years)-1);
 
   // Deplete-mode drawdown: append-only chart extension tracking the ACTUAL
   // projected balance (not an idealized annuity), so it can run out early or
@@ -720,7 +753,7 @@ function compute(p){
     for(let age = p.ret + 1; age <= p.planAge; age++){
       const prev = dbal;
       if(prev <= 0){ drawdown.push({age, bal: 0, contributed: finalContributed}); continue; }
-      const next = prev*(1+r) - p.gross;
+      const next = prev*(1+r) - p.grossEff;   // monthly spending, taken in advance
       if(next <= 0){
         if(runOutAge === null) runOutAge = (age-1) + prev/(prev-next); // linear interpolation, same style as `cross`
         dbal = 0;
@@ -904,17 +937,55 @@ function render(){
   $('retRange').value = p.ret;
   $('invRange').value = p.inv;
   $('monRange').value = p.mon;
-  $('v_ret2').textContent = p.rate.toFixed(2).replace(/0$/,'').replace(/\.$/,'')+'%';
+  $('v_ret2').textContent = pct(p.rate)+'%';
   $('v_net').textContent = euro(p.net);
   $('v_swr').textContent = p.swr.toFixed(2)+'%';
   $('v_wtax').textContent = p.wtax+'%';
   $('v_planAge').textContent = p.planAge;
   $('derivedTgt').textContent = euroK(p.tgt);
-  $('derivedCalc').textContent = `${euro(p.annualNet)} net/yr → ${euro(p.gross)} withdrawn ÷ ${p.swr.toFixed(2).replace(/0$/,'').replace(/\.$/,'')}%`;
+
+  // The caption has to describe the formula that actually produced the number
+  // above it. It used to read "÷ SWR%" in every mode, which is true only of
+  // the SWR branch — in deplete mode it was describing a division that gives
+  // nearly twice the figure shown (EUR 1.196.000 against EUR 643.000 on the
+  // shipped defaults, planning to 95).
+  const impliedSWR = p.gross / p.tgt * 100;   // what the target implies you draw in year one
+  if(p.mode === 'deplete'){
+    const n = p.planAge - p.ret;
+    $('derivedCalc').textContent =
+      `${euro(p.annualNet)} net/yr → ${euro(p.gross)} withdrawn monthly for ${n} years, discounted at ${pct(p.rate)}% real`;
+  } else if(p.maintainDef === 'perpetuity'){
+    $('derivedCalc').textContent =
+      `${euro(p.annualNet)} net/yr → ${euro(p.gross)} withdrawn monthly, funded by a ${pct(p.rate)}% real return`;
+  } else {
+    $('derivedCalc').textContent =
+      `${euro(p.annualNet)} net/yr → ${euro(p.gross)} withdrawn ÷ ${pct(p.swr)}%`;
+  }
+
+  // Every target implies a first-year withdrawal rate, gross/target. In SWR
+  // mode that is the slider by construction; in perpetuity mode it is r
+  // divided by drawFactor (4.87% at r=5%, below r because monthly spending in
+  // advance never earns a full year). The note only earns its place when the
+  // implied rate comes out ABOVE the rate the user themselves marked as safe,
+  // which deplete mode does routinely — it discounts at the full real return,
+  // so a long horizon can imply 6-7%. Compared against their own SWR setting
+  // rather than any outside number, so it states an inconsistency rather than
+  // an opinion.
+  const overdrawn = impliedSWR > p.swr + 0.005;
+  const why = p.mode === 'deplete'
+    ? 'the drawdown is discounted at the full real return, so it assumes returns arrive smoothly'
+    : 'a true perpetuity spends the entire real return, leaving no margin for a bad run of years';
+  $('derivedWarn').classList.toggle('hidden', !overdrawn);
+  // Cleared, not just hidden: leaving the previous mode's sentence in the DOM
+  // means the page carries a false statement that only a CSS class is keeping
+  // off screen, and a screen reader may well read it anyway.
+  $('derivedWarn').textContent = overdrawn
+    ? `This target implies drawing ${impliedSWR.toFixed(1)}% in year one — above the ${pct(p.swr)}% withdrawal rate you set, because ${why}.`
+    : '';
 
   // hero + readouts
   $('heroNum').textContent = euroK(c.coastNow);
-  $('heroSub').textContent = `The lump sum that, left completely untouched, compounds up to your independence target by age ${p.ret} at ${p.rate.toFixed(2).replace(/0$/,'').replace(/\.$/,'')}% real. Below it, you still need to keep saving until your balance catches up.`;
+  $('heroSub').textContent = `The lump sum that, left completely untouched, compounds up to your independence target by age ${p.ret} at ${pct(p.rate)}% real. Below it, you still need to keep saving until your balance catches up.`;
   $('ro_coast').textContent = euroK(c.coastNow);
   $('ro_final').textContent = euroK(c.finalBal);
 
@@ -937,7 +1008,7 @@ function render(){
   const st = $('status');
   if(c.alreadyCoast){
     st.className='status coast';
-    st.innerHTML = `You're <b>already at Coast FIRE</b>. Left untouched at ${p.rate.toFixed(2).replace(/0$/,'').replace(/\.$/,'')}% real, your ${euro(p.inv)} grows to your ${euroK(p.tgt)} target by age ${p.ret} with no further saving.`;
+    st.innerHTML = `You're <b>already at Coast FIRE</b>. Left untouched at ${pct(p.rate)}% real, your ${euro(p.inv)} grows to your ${euroK(p.tgt)} target by age ${p.ret} with no further saving.`;
   } else if(reached){
     st.className='status coast';
     st.innerHTML = `Saving <b>${savingsDesc(p)}</b>, your balance meets the coast line around <b>age ${c.cross.toFixed(0)}</b> &mdash; ${(c.cross-p.cur).toFixed(0)} years of saving. After that, contributions are optional and the portfolio glides to ${euroK(p.tgt)} on its own.`;
@@ -951,6 +1022,15 @@ function render(){
       ? ` Drawing ${euro(p.net)}/mo net from age ${p.ret}, the portfolio is projected to run out around <b>age ${c.runOutAge.toFixed(0)}</b> — ${(p.planAge-c.runOutAge).toFixed(0)} years before your age-${p.planAge} plan.`
       : ` Drawing ${euro(p.net)}/mo net from age ${p.ret}, about <b>${euroK(c.drawdown.at(-1).bal)}</b> is projected to remain at age ${p.planAge}.`;
   }
+
+  // The green line is the accumulation path in maintain mode, but in deplete
+  // mode the same line continues past retirement as the drawdown — where you
+  // are not saving at all. One caption for both halves read as a mistake in
+  // the chart rather than a change of meaning.
+  $('legendBal').textContent = p.mode==='deplete'
+    ? 'Balance — saving, then drawing down'
+    : 'Balance if you keep saving';
+  $('legendTgt').textContent = p.mode==='deplete' ? 'Target at retirement' : 'Target';
 
   // show/hide mode-dependent controls
   $('maintainDefWrap').classList.toggle('hidden', p.mode==='deplete');
