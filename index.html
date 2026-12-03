@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Coast FIRE Calculator — the invest-once-and-stop number</title>
-<meta name="description" content="Work out the lump sum that, invested once and never added to, compounds up to your financial-independence target by retirement. Real returns, German withdrawal tax, adjustable safe withdrawal rate.">
+<meta name="description" content="Work out the lump sum that, invested once and never added to, compounds up to your financial-independence target by retirement. Real returns, euro-area withdrawal tax by country, adjustable safe withdrawal rate.">
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#EFEDE6">
 
@@ -548,7 +548,7 @@ svg text{font-family:'Inter',sans-serif}
   </div>
 
   <div class="foot">
-    <b>How to read it.</b> The <b>coast number</b> is your target discounted back to today at the real return &mdash; hit it and you could stop contributing entirely. The green line is where your current monthly savings actually take you; the brass line is the minimum you'd need at each age to coast the rest of the way. Where they cross, saving becomes optional. Real return means after inflation, so every figure is in today's purchasing power. Not financial advice &mdash; these are planning rules of thumb, and they ignore German withdrawal tax nuances, sequence-of-returns risk, and any state pension.
+    <b>How to read it.</b> The <b>coast number</b> is your target discounted back to today at the real return &mdash; hit it and you could stop contributing entirely. The green line is where your current monthly savings actually take you; the brass line is the minimum you'd need at each age to coast the rest of the way. Where they cross, saving becomes optional. Real return means after inflation, so every figure is in today's purchasing power. Not financial advice &mdash; these are planning rules of thumb, and they reduce each country&rsquo;s tax rules to one blended rate, and ignore sequence-of-returns risk and any state pension.
     <span class="foot-p"><b>Privacy.</b> Every figure is computed in your own browser. Nothing you enter is transmitted, stored, or logged &mdash; no cookies, no analytics, no third-party requests of any kind. Even the fonts are embedded in the page rather than fetched from Google, so opening this discloses nothing to anyone but the server hosting it. <a href="privacy.html">Datenschutzerkl&auml;rung / Privacy notice</a>.</span>
   </div>
 
@@ -571,7 +571,7 @@ svg text{font-family:'Inter',sans-serif}
 
     <div class="panel explain-panel">
       <h2>Building the independence target</h2>
-      <p><b>Step 1 &mdash; gross up your spending for tax.</b> You said how much you want to live on after tax; this converts it to what you'd need to withdraw before tax, since Germany's Abgeltungssteuer only taxes the growth portion of a withdrawal, not the whole amount.</p>
+      <p><b>Step 1 &mdash; gross up your spending for tax.</b> You said how much you want to live on after tax; this converts it to what you'd need to withdraw before tax, since capital-gains tax falls on the <i>growth</i> portion of a withdrawal, not on the principal you paid back to yourself. The rate comes from the country you selected and from your own plan &mdash; your country's headline rate, less any equity-fund exemption, applied to the <b>gain share</b> of your pot &mdash; the part that is growth rather than contributions.</p>
       <div class="formula">gross = (net income &times; 12) &divide; (1 &minus; tax rate)</div>
       <p><b>Step 2 &mdash; turn that into a target portfolio size.</b> There are three ways to do this, chosen by the &ldquo;at retirement, the portfolio should&rdquo; setting:</p>
       <div class="formula">
@@ -604,7 +604,7 @@ svg text{font-family:'Inter',sans-serif}
 
     <div class="panel explain-panel">
       <h2>What this doesn't account for</h2>
-      <p>This model shows a single deterministic path at one assumed return &mdash; not a range of possible outcomes, and not the year-to-year volatility that real markets have even when the long-run average matches your assumption. It also ignores German tax nuance beyond a single blended rate, and any state pension (gesetzliche Rente) that would reduce the income your portfolio needs to cover. Nothing here is financial advice &mdash; these are planning rules of thumb.</p>
+      <p>This model shows a single deterministic path at one assumed return &mdash; not a range of possible outcomes, and not the year-to-year volatility that real markets have even when the long-run average matches your assumption. It also reduces each country&rsquo;s tax regime to a single blended rate, ignoring allowances, holding-period rules and progressive bands, and any state pension (gesetzliche Rente) that would reduce the income your portfolio needs to cover. Nothing here is financial advice &mdash; these are planning rules of thumb.</p>
     </div>
 
   </div>
@@ -1054,10 +1054,11 @@ function render(){
   $('v_net').textContent = euro(p.net);
   $('v_swr').textContent = p.swr.toFixed(2)+'%';
   $('v_wtax').textContent = pct(p.wtax)+'%';
-  // While the estimate is in charge it owns both inputs; once overridden the
-  // user owns them and render() keeps its hands off, or it would overwrite
-  // what they typed on the very next keystroke elsewhere.
-  if(!p.taxOverridden){ $('wtax').value = pct(p.wtax); $('wtaxRange').value = p.wtax; }
+  // The number box is the one the user types into, so it is left alone while
+  // overridden. The slider never is — parking it on the old estimate means the
+  // next drag silently throws the typed rate away — so it always follows.
+  if(!p.taxOverridden) $('wtax').value = pct(p.wtax);
+  $('wtaxRange').value = p.wtax;
   $('taxReset').classList.toggle('hidden', !p.taxOverridden);
   $('taxReset').textContent = `Use the estimate for ${p.ctry.name}`;
   $('countryCaveat').textContent = p.ctry.caveat || '';
@@ -1221,6 +1222,12 @@ function normalize(except){
     if(k===except) return;
     if(inputs[k].value !== String(p[k])) inputs[k].value = p[k];
   });
+  // The tax box only needs reconciling while the user owns it: otherwise
+  // render() is already writing the estimate, and String()ing the raw float
+  // would put 12.636959... in the box.
+  if(except !== 'wtax' && p.taxOverridden && inputs.wtax.value !== pct(p.wtax)){
+    inputs.wtax.value = pct(p.wtax);
+  }
 }
 // Choosing a country is the one action that discards a typed rate: the basis
 // of the estimate has changed, so the old number no longer means anything.
