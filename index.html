@@ -203,6 +203,10 @@ input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 3px var(-
 .derived-label{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--brass-soft);margin-bottom:4px}
 .derived-num{font-family:'Fraunces',serif;font-size:28px;font-weight:500;letter-spacing:-.01em;line-height:1}
 .derived-calc{font-size:12px;color:#B7BCC7;margin-top:8px;font-variant-numeric:tabular-nums}
+.ctrl-select{width:100%;margin-top:4px;padding:8px 10px;font-family:'Inter',sans-serif;font-size:14px;
+  color:var(--ink);background:var(--paper);border:1px solid var(--hair);border-radius:8px}
+.ctrl-select:focus-visible{outline:2px solid var(--brass);outline-offset:1px}
+.tax-asof{font-size:11.5px;color:var(--slate);margin-top:6px;font-variant-numeric:tabular-nums}
 .derived-warn{font-size:12px;color:var(--brass-soft);margin-top:7px;padding-top:7px;border-top:1px solid rgba(166,124,61,.28);font-variant-numeric:tabular-nums}
 
 .chips{display:flex;gap:6px;margin-top:9px}
@@ -362,11 +366,40 @@ svg text{font-family:'Inter',sans-serif}
       </div>
 
       <div class="ctrl">
-        <div class="ctrl-head"><span class="lbl"><label for="wtaxRange">Tax on withdrawals (DE)</label><span class="info" tabindex="0" role="button" aria-label="What is the withdrawal tax?">i<span class="tip">Germany's <b>Abgeltungssteuer</b> levies ~26.4% (incl. Solidaritätszuschlag, plus church tax where applicable) on <i>realized</i> investment gains. Because only the capital-gain component of each withdrawal is taxable — not the returned principal — the effective average rate is lower, making ~12–15% a reasonable blended planning estimate.</span></span></span><span class="ctrl-val" id="v_wtax">14%</span></div>
+        <div class="ctrl-head"><span class="lbl"><label for="country">Where you pay tax</label><span class="info" tabindex="0" role="button" aria-label="Why the country matters">i<span class="tip">Capital-gains rules differ across the euro area, from no tax at all on long-held listed shares in several countries to roughly a third in others. Picking your country sets the starting estimate below; it changes nothing else in the model.</span></span></span></div>
+        <select id="country" class="ctrl-select">
+          <option value="AT">Austria</option>
+          <option value="BE">Belgium</option>
+          <option value="BG">Bulgaria</option>
+          <option value="HR">Croatia</option>
+          <option value="CY">Cyprus</option>
+          <option value="EE">Estonia</option>
+          <option value="FI">Finland</option>
+          <option value="FR">France</option>
+          <option value="DE" selected>Germany</option>
+          <option value="GR">Greece</option>
+          <option value="IE">Ireland</option>
+          <option value="IT">Italy</option>
+          <option value="LV">Latvia</option>
+          <option value="LT">Lithuania</option>
+          <option value="LU">Luxembourg</option>
+          <option value="MT">Malta</option>
+          <option value="NL">Netherlands</option>
+          <option value="PT">Portugal</option>
+          <option value="SK">Slovakia</option>
+          <option value="SI">Slovenia</option>
+          <option value="ES">Spain</option>
+        </select>
+      </div>
+
+      <div class="ctrl">
+        <div class="ctrl-head"><span class="lbl"><label for="wtaxRange">Tax on withdrawals</label><span class="info" tabindex="0" role="button" aria-label="What is the withdrawal tax?">i<span class="tip">Only the <i>gain</i> portion of a withdrawal is taxable, not the principal you paid in — so the effective rate is well below any headline rate. This figure is your country&rsquo;s headline rate applied to the gain share of <i>your</i> plan, which the model already knows: it is the gap between your balance and what you contributed.<br><br>The gain share is taken from the plan as you entered it. If you actually stop contributing and coast, more of the final pot is growth, so your real rate would be higher than shown.<br><br>Where a partial exemption applies to equity funds &mdash; Germany&rsquo;s 30% Teilfreistellung &mdash; it is applied, which assumes you hold equity funds rather than individual shares. An editable planning estimate, not tax advice.</span></span></span></span><span class="ctrl-val" id="v_wtax">14%</span></div>
         <input type="hidden" id="taxOverride" value="0">
         <input type="range" id="wtaxRange" min="0" max="35" step="0.5" value="14">
         <input type="number" id="wtax" class="ctrl-num" aria-label="Tax on withdrawals, exact value" min="0" max="60" step="0.5" value="14" placeholder="exact rate">
         <div class="chips"><button class="chip hidden" id="taxReset" type="button">Use the estimate</button></div>
+        <div class="ctrl-sub" id="countryCaveat"></div>
+        <div class="tax-asof" id="taxAsOf"></div>
       </div>
     </div>
 
@@ -375,7 +408,6 @@ svg text{font-family:'Inter',sans-serif}
 
       <div class="ctrl">
         <div class="ctrl-head"><span class="lbl"><label id="lbl_savingsMode">Monthly savings mode</label><span class="info" tabindex="0" role="button" aria-label="Flat rate vs staged">i<span class="tip"><b>Flat rate</b> saves the same amount every month from now to retirement — the simplest assumption and the easiest to reason about. <b>Staged</b> lets the monthly amount step up (or down) at set ages instead, closer to how savings capacity actually tracks a career: entry-level pay, a raise, a mortgage paid off. The independence target and required-monthly figure are unaffected either way — only the accumulation path changes.</span></span></span></div>
-        <input type="hidden" id="country" value="DE">
         <input type="hidden" id="savingsMode" value="flat">
         <div class="chips" id="savingsModeChips" role="group" aria-labelledby="lbl_savingsMode">
           <button class="chip" aria-pressed="false" data-t="flat">Flat rate</button>
@@ -1028,6 +1060,11 @@ function render(){
   // what they typed on the very next keystroke elsewhere.
   if(!p.taxOverridden){ $('wtax').value = pct(p.wtax); $('wtaxRange').value = p.wtax; }
   $('taxReset').classList.toggle('hidden', !p.taxOverridden);
+  $('taxReset').textContent = `Use the estimate for ${p.ctry.name}`;
+  $('countryCaveat').textContent = p.ctry.caveat || '';
+  $('taxAsOf').textContent = `${p.ctry.name}: ${pct(p.ctry.headline*100)}% headline` +
+    (p.ctry.equityExemption ? `, less ${pct(p.ctry.equityExemption*100)}% equity-fund exemption` : '') +
+    ` · rates checked ${CHECKED_AS_OF}`;
   $('v_planAge').textContent = p.planAge;
   $('derivedTgt').textContent = euroK(p.tgt);
 
@@ -1186,6 +1223,16 @@ function normalize(except){
     if(inputs[k].value !== String(p[k])) inputs[k].value = p[k];
   });
 }
+// Choosing a country is the one action that discards a typed rate: the basis
+// of the estimate has changed, so the old number no longer means anything.
+// A function declaration rather than an inline listener body, because the DOM
+// shim's addEventListener is a no-op and an inline body would never be tested.
+function selectCountry(code){
+  inputs.country.value = code;
+  inputs.taxOverride.value = '0';
+  commit();
+}
+
 function update(){ render(); }            // read() clamps; nothing is written back
 function commit(){ normalize(); render(); }
 
@@ -1223,6 +1270,7 @@ $('wtaxRange').addEventListener('input', ()=>{
   commit();
 });
 $('taxReset').addEventListener('click', ()=>{ inputs.taxOverride.value = '0'; commit(); });
+$('country').addEventListener('change', ()=>selectCountry($('country').value));
 
 // chips
 document.querySelectorAll('#retChips .chip').forEach(ch=>ch.addEventListener('click',()=>{inputs.ret.value=ch.dataset.t; commit();}));
