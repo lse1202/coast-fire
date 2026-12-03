@@ -372,6 +372,7 @@ svg text{font-family:'Inter',sans-serif}
 
       <div class="ctrl">
         <div class="ctrl-head"><span class="lbl"><label id="lbl_savingsMode">Monthly savings mode</label><span class="info" tabindex="0" role="button" aria-label="Flat rate vs staged">i<span class="tip"><b>Flat rate</b> saves the same amount every month from now to retirement — the simplest assumption and the easiest to reason about. <b>Staged</b> lets the monthly amount step up (or down) at set ages instead, closer to how savings capacity actually tracks a career: entry-level pay, a raise, a mortgage paid off. The independence target and required-monthly figure are unaffected either way — only the accumulation path changes.</span></span></span></div>
+        <input type="hidden" id="country" value="DE">
         <input type="hidden" id="savingsMode" value="flat">
         <div class="chips" id="savingsModeChips" role="group" aria-labelledby="lbl_savingsMode">
           <button class="chip" aria-pressed="false" data-t="flat">Flat rate</button>
@@ -589,6 +590,7 @@ const pct = n => n.toFixed(2).replace(/0$/,'').replace(/\.$/,'');
 let lastChart = null;
 
 const inputs = {cur:$('cur'), ret:$('ret'), inv:$('inv'), mon:$('mon'), rate:$('rate'),
+                country:$('country'),
                 net:$('net'), swr:$('swr'), wtax:$('wtax'),
                 mode:$('mode'), maintainDef:$('maintainDef'), planAge:$('planAge'),
                 savingsMode:$('savingsMode'), stageCount:$('stageCount'),
@@ -675,7 +677,8 @@ function read(){
   const planAge = clamp(readAge(inputs.planAge), ret + 1, MAX_AGE);
   const inv = readMoney(inputs.inv), mon = readMoney(inputs.mon);
   const rate=+inputs.rate.value;
-  const net=+inputs.net.value, swr=+inputs.swr.value, wtax=+inputs.wtax.value;
+  const net=+inputs.net.value, swr=+inputs.swr.value;
+  const country = inputs.country.value;
   const mode=inputs.mode.value, maintainDef=inputs.maintainDef.value;
   const savingsMode = inputs.savingsMode.value;
   const stageCount = +inputs.stageCount.value;
@@ -683,8 +686,6 @@ function read(){
   for(let i=1;i<=5;i++){
     stages.push({ amt: +inputs['stage'+i+'Amt'].value, dur: i<5 ? +inputs['stage'+i+'Dur'].value : null });
   }
-  const annualNet = net*12;
-  const gross = annualNet/(1 - wtax/100);   // gross up for German capital-gains tax
   const r = rate/100;
 
   // Money moves monthly, not in one lump at each year end. The series is still
@@ -705,6 +706,19 @@ function read(){
   const m = Math.pow(1+r, 1/12) - 1;
   const contribFactor = r/(12*m);
   const drawFactor = (1+m)*r/(12*m);
+
+  // Withdrawal tax, derived rather than typed. Only the gain portion of a
+  // withdrawal is taxable, and the gain share of this plan is already known:
+  // accumulate() returns both the balance and the principal paid in. Note the
+  // zero guard — an empty plan makes both zero, and 1 - 0/0 is NaN.
+  const acc = accumulate({cur, ret, inv, mon, rate, contribFactor, savingsMode, stageCount, stages});
+  const gainShare = acc.finalBal > 0 ? 1 - acc.finalContributed/acc.finalBal : 0;
+  const ctry = countryByCode(country);
+  const derivedTax = ctry.headline * (1 - ctry.equityExemption) * gainShare * 100;
+  const wtax = derivedTax;
+
+  const annualNet = net*12;
+  const gross = annualNet/(1 - wtax/100);   // gross up for capital-gains tax
   const grossEff = gross*drawFactor;        // what a year of monthly spending really costs
 
   let tgt;
@@ -722,12 +736,21 @@ function read(){
     // the rate the slider names.
     tgt = gross/(swr/100);
   }
-  return { cur, ret, inv, mon, rate, net, swr, wtax, annualNet, gross, grossEff, m, contribFactor, drawFactor, tgt, mode, maintainDef, planAge, savingsMode, stageCount, stages };
+  return { cur, ret, inv, mon, rate, net, swr, wtax, country, ctry, gainShare, derivedTax, annualNet, gross, grossEff, m, contribFactor, drawFactor, tgt, mode, maintainDef, planAge, savingsMode, stageCount, stages };
 }
 
-function compute(p){
+// The accumulation path, extracted so read() can measure the gain share of a
+// plan before any tax figure exists. It reads only inv/mon/rate/ages/stages —
+// never a tax rate, never the target — which is what makes deriving the tax
+// rate from its output non-circular. Keep it that way: if this ever needs the
+// target or the tax rate, the derivation in read() breaks.
+//
+// `contributed` is a parallel running sum of principal paid in (no
+// compounding), starting from the initial lump sum — always <= bal, since bal
+// compounds every contribution at r>=2% (slider floor) while contributed sums
+// at 1x.
+function accumulate(p){
   const r = p.rate/100, years = Math.max(1, p.ret - p.cur);
-  const coastNow = p.tgt / Math.pow(1+r, years);
 
   // Monthly savings, per year elapsed since `cur` (0-indexed). Flat mode is
   // a constant; staged mode walks the configured stages, falling through to
@@ -744,24 +767,31 @@ function compute(p){
     return p.stages[p.stageCount-1].amt*12;
   }
 
-  // yearly series: balance if contributing every year. `contributed` is a
-  // parallel running sum of principal paid in (no compounding), starting
-  // from the initial lump sum — always <= bal, since bal compounds every
-  // contribution at r>=2% (slider floor) while contributed sums at 1x.
-  const series = []; // {age, bal, thr, contributed}
+  const series = []; // {age, bal, contributed}
   let bal = p.inv, contributed = p.inv;
   for(let y=0; y<=years; y++){
-    const age = p.cur + y;
-    const thr = p.tgt / Math.pow(1+r, p.ret-age); // = target at retirement
-    series.push({age, bal, thr, contributed});
+    series.push({age: p.cur + y, bal, contributed});
     if(y<years){
       const annual = annualAt(y);
       contributed += annual;                       // principal paid in, never scaled
       bal = bal*(1+r) + annual*p.contribFactor;    // ...but it earns part of the year
     }
   }
-  const finalBal = series[series.length-1].bal;
-  const finalContributed = series[series.length-1].contributed;
+  return { series, finalBal: series[series.length-1].bal,
+           finalContributed: series[series.length-1].contributed };
+}
+
+function compute(p){
+  const r = p.rate/100, years = Math.max(1, p.ret - p.cur);
+  const coastNow = p.tgt / Math.pow(1+r, years);
+
+  const acc = accumulate(p);
+  // The coast threshold is the only part of a series point that needs the
+  // target, so it is layered on here rather than inside accumulate() — which
+  // must stay free of anything tax touches. See the note on accumulate().
+  const series = acc.series.map(d => ({...d, thr: p.tgt / Math.pow(1+r, p.ret-d.age)}));
+  const finalBal = acc.finalBal;
+  const finalContributed = acc.finalContributed;
 
   // crossover: where bal first meets/exceeds threshold, interpolated
   let cross = null;

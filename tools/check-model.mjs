@@ -11,11 +11,11 @@ const DEFAULTS = { cur: 25, ret: 65, inv: 10000, mon: 1000, rate: 5, net: 3000, 
 const { p, c } = scenario(DEFAULTS);
 
 const anchors = [
-  ['independence target', Math.round(p.tgt), 1196013],
-  ['coast number today', Math.round(c.coastNow), 169889],
+  ['independence target', Math.round(p.tgt), 1177353],
+  ['coast number today', Math.round(c.coastNow), 167238],
   ['balance at retirement', Math.round(c.finalBal), 1552924],
-  ['crossover age (×10)', Math.round(c.cross * 10), 466],
-  ['required monthly', Math.round(c.reqMonthly), 759],
+  ['crossover age (×10)', Math.round(c.cross * 10), 460],
+  ['required monthly', Math.round(c.reqMonthly), 747],
 ];
 for (const [name, got, want] of anchors) {
   ok = report(name, got === want, `got ${fmt(got)}, expected ${fmt(want)}`) && ok;
@@ -78,16 +78,16 @@ console.log('\nInvariants');
 console.log('\nMaintain vs deplete mode');
 {
   const perp = scenario({ ...DEFAULTS, maintainDef: 'perpetuity' });
-  ok = report('perpetuity target', Math.round(perp.p.tgt) === 859715,
-    `got ${fmt(perp.p.tgt)}, expected ${fmt(859715)}`) && ok;
+  ok = report('perpetuity target', Math.round(perp.p.tgt) === 846301,
+    `got ${fmt(perp.p.tgt)}, expected ${fmt(846301)}`) && ok;
 
   const dep = scenario({ ...DEFAULTS, mode: 'deplete', planAge: 90 });
-  ok = report('deplete target', Math.round(dep.p.tgt) === 605839,
-    `got ${fmt(dep.p.tgt)}, expected ${fmt(605839)}`) && ok;
-  ok = report('deplete coast number', Math.round(dep.c.coastNow) === 86057,
-    `got ${fmt(dep.c.coastNow)}, expected ${fmt(86057)}`) && ok;
-  ok = report('deplete required monthly', Math.round(dep.c.reqMonthly) === 361,
-    `got ${fmt(dep.c.reqMonthly)}, expected ${fmt(358)}`) && ok;
+  ok = report('deplete target', Math.round(dep.p.tgt) === 596386,
+    `got ${fmt(dep.p.tgt)}, expected ${fmt(596386)}`) && ok;
+  ok = report('deplete coast number', Math.round(dep.c.coastNow) === 84714,
+    `got ${fmt(dep.c.coastNow)}, expected ${fmt(84714)}`) && ok;
+  ok = report('deplete required monthly', Math.round(dep.c.reqMonthly) === 355,
+    `got ${fmt(dep.c.reqMonthly)}, expected ${fmt(355)}`) && ok;
 
   const maint = scenario(DEFAULTS);
   ok = report('finalBal unchanged by mode (accumulation phase is decoupled)',
@@ -172,14 +172,25 @@ console.log('\nStaged savings mode');
   // Concrete regression anchor, captured from an actual run (never hand-derived).
   const anchor = scenario({ ...DEFAULTS, savingsMode: 'staged', stageCount: 3,
     stage1Amt: 500, stage1Dur: 10, stage2Amt: 1500, stage2Dur: 15, stage3Amt: 3000 });
-  ok = report('staged target unaffected (matches flat-mode anchor)', Math.round(anchor.p.tgt) === 1196013,
-    `got ${fmt(anchor.p.tgt)}`) && ok;
-  ok = report('staged required monthly unaffected (matches flat-mode anchor)', Math.round(anchor.c.reqMonthly) === 759,
+  // The target used to be identical in flat and staged mode, because no target
+  // formula read `stages`. That invariant is gone on purpose: the tax rate is
+  // now derived from the gain share, and a staged plan that pays in more
+  // principal has less taxable gain, so it is taxed less and needs less.
+  // The relationship, not the old equality, is what gets pinned.
+  const flatRef = scenario(DEFAULTS);
+  ok = report('staged plan pays in more principal, so a smaller share is gain',
+    anchor.p.gainShare < flatRef.p.gainShare,
+    `${anchor.p.gainShare.toFixed(4)} vs ${flatRef.p.gainShare.toFixed(4)}`) && ok;
+  ok = report('...so its derived rate and target come out lower',
+    anchor.p.wtax < flatRef.p.wtax && anchor.p.tgt < flatRef.p.tgt,
+    `${anchor.p.wtax.toFixed(2)}% vs ${flatRef.p.wtax.toFixed(2)}%`) && ok;
+  ok = report('staged target', Math.round(anchor.p.tgt) === 1148426, `got ${fmt(anchor.p.tgt)}`) && ok;
+  ok = report('staged required monthly', Math.round(anchor.c.reqMonthly) === 727,
     `got ${fmt(anchor.c.reqMonthly)}`) && ok;
   ok = report('staged balance at retirement', Math.round(anchor.c.finalBal) === 2024275,
     `got ${fmt(anchor.c.finalBal)}, expected ${fmt(2024275)}`) && ok;
-  ok = report('staged crossover age (×100)', Math.round(anchor.c.cross * 100) === 4911,
-    `got ${Math.round(anchor.c.cross * 100)}, expected 4911`) && ok;
+  ok = report('staged crossover age (×100)', Math.round(anchor.c.cross * 100) === 4793,
+    `got ${Math.round(anchor.c.cross * 100)}, expected 4793`) && ok;
 }
 
 console.log('\nStaged savings edge cases — every figure must be finite');
@@ -507,6 +518,48 @@ console.log('\nCountry table');
   ok = report('unknown code falls back to Germany', (by('ZZ') || {}).code === 'DE') && ok;
   const asOf = /const CHECKED_AS_OF = '(\d{4}-\d{2}-\d{2})'/.exec(HTML);
   ok = report('the table carries an ISO as-of date', !!asOf, asOf ? asOf[1] : 'absent') && ok;
+}
+
+// The withdrawal rate is no longer typed blind: it is the selected country's
+// headline rate applied to the gain share of the user's own plan, since only
+// the gain portion of a withdrawal is taxable.
+console.log('\nDerived tax rate');
+{
+  const de = scenario({ ...DEFAULTS, country: 'DE' });
+  ok = report('gain share matches 1 - contributed/balance',
+    Math.abs(de.p.gainShare - (1 - de.c.series.at(-1).contributed / de.c.finalBal)) < 1e-12,
+    de.p.gainShare.toFixed(5)) && ok;
+  ok = report('Germany derives ~12.64%', Math.abs(de.p.wtax - 12.64) < 0.02, `${de.p.wtax.toFixed(2)}%`) && ok;
+  ok = report('derivation is headline x (1-exemption) x gainShare',
+    Math.abs(de.p.wtax/100 - 0.26375 * 0.70 * de.p.gainShare) < 1e-12) && ok;
+
+  // Review Focus 1: a 0% country must not divide by zero
+  const mt = scenario({ ...DEFAULTS, country: 'MT' });
+  ok = report('zero-tax country derives 0 and gross equals net',
+    mt.p.wtax === 0 && Math.abs(mt.p.gross - mt.p.annualNet) < 1e-9,
+    `wtax ${mt.p.wtax}, gross ${Math.round(mt.p.gross)} vs net ${Math.round(mt.p.annualNet)}`) && ok;
+
+  // Review Focus 2: an empty plan makes balance and contributed both zero, so
+  // an unguarded 1 - 0/0 is NaN and poisons every figure downstream.
+  const empty = scenario({ ...DEFAULTS, inv: 0, mon: 0 });
+  ok = report('empty plan yields a finite gain share and tax',
+    Number.isFinite(empty.p.gainShare) && Number.isFinite(empty.p.wtax) &&
+    Number.isFinite(empty.p.tgt) && Number.isFinite(empty.c.coastNow),
+    `gainShare ${empty.p.gainShare}, wtax ${empty.p.wtax}`) && ok;
+
+  // Non-circularity. If this ever fails, the tax rate has leaked into the
+  // accumulation path and the whole derivation is invalid.
+  ok = report('balance path is independent of the tax rate',
+    Math.abs(mt.c.finalBal - de.c.finalBal) < 1e-9 &&
+    Math.abs(mt.c.series.at(-1).contributed - de.c.series.at(-1).contributed) < 1e-9,
+    `${Math.round(mt.c.finalBal)} vs ${Math.round(de.c.finalBal)}`) && ok;
+  ok = report('...but the target is not', mt.p.tgt < de.p.tgt,
+    `MT ${Math.round(mt.p.tgt)} < DE ${Math.round(de.p.tgt)}`) && ok;
+
+  // A higher-tax country must need a bigger pot for the same net income.
+  const ie = scenario({ ...DEFAULTS, country: 'IE' });
+  ok = report('a higher headline rate yields a higher target', ie.p.tgt > de.p.tgt,
+    `IE ${Math.round(ie.p.tgt)} > DE ${Math.round(de.p.tgt)}`) && ok;
 }
 
 console.log(ok ? '\nAll model checks passed.\n' : '\nMODEL CHECKS FAILED.\n');
