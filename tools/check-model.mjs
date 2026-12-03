@@ -661,5 +661,43 @@ console.log('\nChips and copy are not US-anchored');
     (HTML.match(/<button class="chip" aria-pressed="/g) || []).length) && ok;
 }
 
+// Final-review fixes.
+console.log('\nControl stays in sync with an overridden rate');
+{
+  const { ctx, els } = session();
+  scenario({ ...DEFAULTS, country: 'DE', taxOverride: '1', wtax: '30' });
+  // The slider is never the element being typed into, so leaving it parked on
+  // the old estimate means the next drag silently discards the typed rate.
+  ok = report('the slider follows an overridden rate',
+    Math.abs(+els.wtaxRange.value - 30) < 0.5,
+    `range ${els.wtaxRange.value}, box ${els.wtax.value}`) && ok;
+  // read() clamps, so the box must not keep showing a number the model refused.
+  els.wtax.value = '80'; ctx.commit();
+  ok = report('a clamped rate is written back to the box', +els.wtax.value === 60,
+    `box ${els.wtax.value}, model ${ctx.read().wtax}`) && ok;
+  els.wtax.value = '-5'; ctx.commit();
+  ok = report('...at the bottom end too', +els.wtax.value === 0, `box ${els.wtax.value}`) && ok;
+  // and the un-overridden path must not get the raw float written into it
+  scenario({ ...DEFAULTS, country: 'DE' });
+  ok = report('an un-overridden box shows the rounded estimate', els.wtax.value === '12.64',
+    `box ${els.wtax.value}`) && ok;
+}
+
+console.log('\nLong-form copy is country-neutral');
+{
+  const meta = (/<meta name="description" content="([^"]*)"/.exec(HTML) || ['',''])[1];
+  ok = report('the page description does not promise German tax', !/German/i.test(meta)) && ok;
+  const explainer = HTML.slice(HTML.indexOf('id="explainerView"'), HTML.indexOf('<script>'));
+  ok = report('the explainer does not attribute the gross-up to one country',
+    !/Abgeltungssteuer/.test(explainer)) && ok;
+  ok = report('the explainer names the actual derivation',
+    /gain share/i.test(explainer)) && ok;
+  const body = HTML.slice(HTML.indexOf('<body>'), HTML.indexOf('<script>'));
+  ok = report('the footer does not call the ignored nuance German',
+    !/German tax nuance|German withdrawal tax/i.test(body)) && ok;
+  ok = report('...while Germany is still named where it belongs',
+    /Teilfreistellung/.test(HTML)) && ok;
+}
+
 console.log(ok ? '\nAll model checks passed.\n' : '\nMODEL CHECKS FAILED.\n');
 process.exit(ok ? 0 : 1);
